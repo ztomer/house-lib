@@ -1,8 +1,10 @@
 # gates_of_heck configuration (docs/config.md in the gates_of_heck checkout).
 GOH_MAX_LINES=500
 
-# The gate of record: tools/gate.sh --full (the pre-push hook) and CI both run
-# gates/local_ci.sh, which reads this ONE list. Steps are colon-separated.
+# The gate of record: tools/gate.sh --full (the pre-push hook) runs
+# gates/local_ci.sh, which reads this ONE list. Steps are colon-separated. No hosted
+# CI: gates_of_heck went private (2026-11-29) and a public repo's Actions cannot
+# resolve it, so the workflow and its CI/local parity check went (GOH.PUBLICCIUNREADABLE).
 #   rust_gate.sh   fmt, clippy -D warnings (pedantic + nursery, Cargo.toml), every
 #                  shipped cfg (below), goh lints, cargo machete, goh no-allow (no
 #                  #[allow] and no #[expect]), empty-assert, the coverage floor.
@@ -13,8 +15,7 @@ GOH_MAX_LINES=500
 #   cargo check    for x86_64-apple-darwin is NOT a step: that target is not installed here,
 #                  and the build-time refusal is proven on wasm32 in the README instead.
 export GOH_DIR="${GOH_DIR:-$HOME/Projects/gates_of_heck}"
-GOH_CI_STEPS='"$GOH_DIR/gates/rust_gate.sh":"$GOH_DIR/gates/structural.sh" --full:cargo test --all-targets:bash "$GOH_DIR/gates/python.sh" "$GOH_DIR/checks/check_ci_local_parity.py"'
-GOH_CI_PARITY_EXEMPT='tools/gate.sh: CI runs the gate of record through its own entry point, which runs GOH_CI_STEPS -- the list the pre-push hook runs'
+GOH_CI_STEPS='"$GOH_DIR/gates/rust_gate.sh":"$GOH_DIR/gates/structural.sh" --full:cargo test --all-targets'
 
 # The house floor. Ratchet: up only.
 GOH_COV_FLOOR_RUST=95
@@ -40,7 +41,7 @@ GOH_EARLY_EXIT_PIPE_MIN_FILES=6       # read 7
 GOH_DEAD_AFTER_EXEC_MIN_FILES=6       # read 7
 GOH_BARE_HOOK_INDEX_MIN_FILES=6       # read 7
 GOH_BARE_PYTHON_MIN_FILES=5           # read 6
-GOH_CHECKOUT_CREDENTIALS_MIN_FILES=1  # read 1
+GOH_CHECKOUT_CREDENTIALS_MIN_FILES=0  # no workflow (GOH.PUBLICCIUNREADABLE)
 GOH_TAP_WRITES_MIN_FILES=7            # read 8
 GOH_UNREAPED_SPAWN_MIN_FILES=9        # read 10
 GOH_BUSY_LOOP_MIN_FILES=6             # read 7
@@ -57,4 +58,4 @@ GOH_MKTEMP_PORTABLE_MIN_FILES=6
 GOH_PLURAL_HEDGE_MIN_FILES=18
 GOH_DEAD_PORT_MIN_FILES=9               # read 10 (2026-11-16, GOH.FLOORREQ)
 GOH_LOCALE_PREFIX_MIN_FILES=6           # read 7
-GOH_WORKFLOW_PINS_MIN_REFS=3
+GOH_WORKFLOW_PINS_MIN_REFS=0      # no workflow (GOH.PUBLICCIUNREADABLE)
