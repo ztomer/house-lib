@@ -21,37 +21,19 @@ pub use policy::{SUPPORTED, check};
 
 /// The pair to judge: each override when given (the seam), else this host.
 ///
+/// The host is named by [`policy::from_target_cfg`] -- the build script's mapping, so the
+/// run-time and build-time names of a target cannot drift apart.
+///
 /// The process environment is shared by every test thread, so tests drive
 /// this with explicit values; [`current`] is the env-reading wrapper.
 #[must_use]
 pub fn current_from(os_override: Option<&str>, arch_override: Option<&str>) -> (String, String) {
-    let os = os_override.map_or_else(
-        || {
-            if cfg!(target_os = "macos") {
-                "Darwin"
-            } else if cfg!(target_os = "linux") {
-                "Linux"
-            } else {
-                "Unknown"
-            }
-            .to_owned()
-        },
-        str::to_owned,
-    );
-    let arch = arch_override.map_or_else(
-        || {
-            if cfg!(target_arch = "aarch64") {
-                "arm64"
-            } else if cfg!(target_arch = "x86_64") {
-                "x86_64"
-            } else {
-                "Unknown"
-            }
-            .to_owned()
-        },
-        str::to_owned,
-    );
-    (os, arch)
+    let (host_os, host_arch) =
+        policy::from_target_cfg(std::env::consts::OS, std::env::consts::ARCH);
+    (
+        os_override.map_or(host_os, str::to_owned),
+        arch_override.map_or(host_arch, str::to_owned),
+    )
 }
 
 /// [`current_from`] over the environment variables a tool names for its seam

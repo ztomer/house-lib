@@ -240,6 +240,12 @@ fn settle_row(
         host.say(&format!("⚠ {reason}"));
         Health::Unavailable(reason)
     };
+    if dep.install.is_empty() && dep.manual.is_empty() {
+        return unavailable(format!(
+            "{} is not installed, and its row declares neither an install command nor a manual step",
+            dep.name
+        ));
+    }
     if dep.install.is_empty() {
         return unavailable(format!(
             "{} is not installed and cannot be installed automatically — {}",

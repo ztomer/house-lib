@@ -135,3 +135,14 @@ fn the_shell_gate_gives_the_rust_verdict_for_every_pair() {
         }
     }
 }
+
+/// The host is named by the ONE target-name mapping the build script uses
+/// (`policy::from_target_cfg`), never by a second table of its own: the two
+/// had to agree on every spelling, and nothing held them to it.
+#[test]
+fn the_host_is_named_by_the_build_scripts_mapping() {
+    assert_eq!(
+        current_from(None, None),
+        policy::from_target_cfg(std::env::consts::OS, std::env::consts::ARCH)
+    );
+}

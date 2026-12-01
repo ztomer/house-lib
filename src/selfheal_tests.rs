@@ -372,3 +372,19 @@ fn an_unavailable_row_another_install_provided_is_found_again() {
         "a is never installed by c"
     );
 }
+
+/// `install` and `manual` are one fact in two fields: a row says how it is
+/// installed, or why it cannot be. A row that says neither is refused by name,
+/// never reported with an empty reason.
+#[test]
+fn a_row_with_no_install_and_no_manual_step_is_named_as_such() {
+    const NEITHER: &[Dependency] = &[Dependency {
+        manual: "",
+        ..row("x", &[], &[])
+    }];
+    let health = ensure(NEITHER, "x", &FakeHost::with(&[]));
+    assert!(
+        matches!(&health, Health::Unavailable(w) if w.contains("declares neither an install command nor a manual step")),
+        "{health:?}"
+    );
+}
