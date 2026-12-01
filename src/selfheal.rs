@@ -110,21 +110,129 @@ pub fn lookup<'t>(table: &'t [Dependency], name: &str) -> Option<&'t Dependency>
 /// Make `name` usable: probe, and on a miss install its prerequisites and
 /// then it, with a stated reason; never panic.
 pub fn ensure(table: &[Dependency], name: &str, host: &dyn Host) -> Health {
-    ensure_at(table, name, host, 0)
+    ensure_in(table, name, host, &mut Verdicts::default())
 }
 
 /// Every row of `table`, ensured in table order.
+///
+/// One run: a row asked for again (as another row's prerequisite) answers with its settled verdict,
+/// so a failing installer runs once and its warning is said once.
 pub fn ensure_all<'t>(table: &'t [Dependency], host: &dyn Host) -> Vec<(&'t Dependency, Health)> {
+    let mut verdicts = Verdicts::default();
     table
         .iter()
-        .map(|d| (d, ensure(table, d.name, host)))
+        .map(|d| (d, ensure_in(table, d.name, host, &mut verdicts)))
         .collect()
 }
 
-fn ensure_at(table: &[Dependency], name: &str, host: &dyn Host, depth: usize) -> Health {
+/// Where one row stands in a run of [`ensure`]. Absent from the run until it
+/// is first asked for; then `Settling` while its probe, prerequisites and
+/// install run; then `Settled`, FINAL for the run with one exception: an
+/// `Unavailable` row that a fresh probe finds (another row's installer left it
+/// behind) becomes `Present`. Nothing is installed or said twice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Verdict {
+    /// Being settled: asked for again before it settles is a cycle.
+    Settling,
+    /// The answer for the rest of the run.
+    Settled(Health),
+}
+
+/// What asking for a row tells the run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Asked {
+    /// Not seen this run: it is `Settling` now, and the asker settles it.
+    Fresh,
+    /// Asked for while it is being settled: its prerequisites form a cycle.
+    Cycle,
+    /// Already settled: the verdict, and nothing is installed or said again
+    /// (an `Unavailable` one is probed once more, see [`Verdicts::found`]).
+    Settled(Health),
+}
+
+/// The one owner of every row's [`Verdict`] in a run. The only moves are
+/// absent -> `Settling` ([`Verdicts::ask`]), `Settling` -> `Settled`
+/// ([`Verdicts::settle`]) and `Settled(Unavailable)` -> `Settled(Present)`
+/// ([`Verdicts::found`]); every other is refused.
+#[derive(Debug, Default)]
+struct Verdicts(std::collections::HashMap<String, Verdict>);
+
+impl Verdicts {
+    fn ask(&mut self, name: &str) -> Asked {
+        match self.0.get(name) {
+            None => {
+                self.0.insert(name.to_owned(), Verdict::Settling);
+                Asked::Fresh
+            }
+            Some(Verdict::Settling) => Asked::Cycle,
+            Some(Verdict::Settled(health)) => Asked::Settled(health.clone()),
+        }
+    }
+
+    /// Settle a `Settling` row. A row that was never asked for, or is settled
+    /// already, is refused: the verdict the run already holds (if any) stands,
+    /// and the refusal says so.
+    fn settle(&mut self, name: &str, health: Health) -> Result<Health, Option<Health>> {
+        match self.0.get_mut(name) {
+            Some(slot @ Verdict::Settling) => {
+                *slot = Verdict::Settled(health.clone());
+                Ok(health)
+            }
+            Some(Verdict::Settled(held)) => Err(Some(held.clone())),
+            None => Err(None),
+        }
+    }
+
+    /// A settled-`Unavailable` row the probe now finds at `at`. Refused for
+    /// any other state: a usable verdict, or one still settling, stands.
+    fn found(&mut self, name: &str, at: String) -> Result<Health, Option<Health>> {
+        match self.0.get_mut(name) {
+            Some(slot @ Verdict::Settled(Health::Unavailable(_))) => {
+                let health = Health::Present(at);
+                *slot = Verdict::Settled(health.clone());
+                Ok(health)
+            }
+            Some(Verdict::Settled(held)) => Err(Some(held.clone())),
+            Some(Verdict::Settling) | None => Err(None),
+        }
+    }
+}
+
+fn ensure_in(table: &[Dependency], name: &str, host: &dyn Host, run: &mut Verdicts) -> Health {
     let Some(dep) = lookup(table, name) else {
         return Health::Unavailable(format!("{name} is not in the dependency table"));
     };
+    match run.ask(dep.name) {
+        Asked::Settled(Health::Unavailable(why)) => {
+            return host.probe(dep).map_or(Health::Unavailable(why), |at| {
+                run.found(dep.name, at.clone())
+                    .unwrap_or(Health::Present(at))
+            });
+        }
+        Asked::Settled(health) => return health,
+        // Said once, by the frame that asked for it while settling it: its
+        // own `it needs ...` warning names the cycle.
+        Asked::Cycle => {
+            return Health::Unavailable(format!(
+                "{} cannot be installed — its prerequisites form a cycle",
+                dep.name
+            ));
+        }
+        Asked::Fresh => {}
+    }
+    let health = settle_row(table, dep, host, run);
+    // `ask` just made the row `Settling` and only this frame settles it; were
+    // it settled already, the verdict the run holds would stand.
+    run.settle(dep.name, health.clone())
+        .unwrap_or_else(|held| held.unwrap_or(health))
+}
+
+fn settle_row(
+    table: &[Dependency],
+    dep: &Dependency,
+    host: &dyn Host,
+    run: &mut Verdicts,
+) -> Health {
     if let Some(at) = host.probe(dep) {
         return Health::Present(at);
     }
@@ -138,14 +246,8 @@ fn ensure_at(table: &[Dependency], name: &str, host: &dyn Host, depth: usize) ->
             dep.name, dep.manual
         ));
     }
-    if depth > table.len() {
-        return unavailable(format!(
-            "{} cannot be installed — its prerequisites form a cycle",
-            dep.name
-        ));
-    }
     for req in dep.requires {
-        if let Health::Unavailable(why) = ensure_at(table, req, host, depth + 1) {
+        if let Health::Unavailable(why) = ensure_in(table, req, host, run) {
             return unavailable(format!(
                 "{} cannot be installed — it needs {req}, which is unavailable ({why})",
                 dep.name
