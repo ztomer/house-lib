@@ -169,31 +169,34 @@ impl Verdicts {
         }
     }
 
-    /// Settle a `Settling` row. A row that was never asked for, or is settled
-    /// already, is refused: the verdict the run already holds (if any) stands,
-    /// and the refusal says so.
-    fn settle(&mut self, name: &str, health: Health) -> Result<Health, Option<Health>> {
+    /// Settle a `Settling` row with `health`, and answer the verdict that
+    /// stands. Refused for a settled row (its verdict stands and is answered)
+    /// and for one never asked for (nothing is stored: `health` is answered
+    /// as the caller's own, unrecorded).
+    fn settle(&mut self, name: &str, health: Health) -> Health {
         match self.0.get_mut(name) {
             Some(slot @ Verdict::Settling) => {
                 *slot = Verdict::Settled(health.clone());
-                Ok(health)
+                health
             }
-            Some(Verdict::Settled(held)) => Err(Some(held.clone())),
-            None => Err(None),
+            Some(Verdict::Settled(held)) => held.clone(),
+            None => health,
         }
     }
 
-    /// A settled-`Unavailable` row the probe now finds at `at`. Refused for
-    /// any other state: a usable verdict, or one still settling, stands.
-    fn found(&mut self, name: &str, at: String) -> Result<Health, Option<Health>> {
+    /// A settled-`Unavailable` row the probe now finds at `at` becomes
+    /// `Present`; the verdict that stands is answered. Refused for any other
+    /// state: a usable verdict stands, and a row still settling or never asked
+    /// for records nothing.
+    fn found(&mut self, name: &str, at: String) -> Health {
         match self.0.get_mut(name) {
             Some(slot @ Verdict::Settled(Health::Unavailable(_))) => {
                 let health = Health::Present(at);
                 *slot = Verdict::Settled(health.clone());
-                Ok(health)
+                health
             }
-            Some(Verdict::Settled(held)) => Err(Some(held.clone())),
-            Some(Verdict::Settling) | None => Err(None),
+            Some(Verdict::Settled(held)) => held.clone(),
+            Some(Verdict::Settling) | None => Health::Present(at),
         }
     }
 }
@@ -204,10 +207,9 @@ fn ensure_in(table: &[Dependency], name: &str, host: &dyn Host, run: &mut Verdic
     };
     match run.ask(dep.name) {
         Asked::Settled(Health::Unavailable(why)) => {
-            return host.probe(dep).map_or(Health::Unavailable(why), |at| {
-                run.found(dep.name, at.clone())
-                    .unwrap_or(Health::Present(at))
-            });
+            return host
+                .probe(dep)
+                .map_or(Health::Unavailable(why), |at| run.found(dep.name, at));
         }
         Asked::Settled(health) => return health,
         // Said once, by the frame that asked for it while settling it: its
@@ -221,10 +223,8 @@ fn ensure_in(table: &[Dependency], name: &str, host: &dyn Host, run: &mut Verdic
         Asked::Fresh => {}
     }
     let health = settle_row(table, dep, host, run);
-    // `ask` just made the row `Settling` and only this frame settles it; were
-    // it settled already, the verdict the run holds would stand.
-    run.settle(dep.name, health.clone())
-        .unwrap_or_else(|held| held.unwrap_or(health))
+    // `ask` just made the row `Settling`, and only this frame settles it.
+    run.settle(dep.name, health)
 }
 
 fn settle_row(

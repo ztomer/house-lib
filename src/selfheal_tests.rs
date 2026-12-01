@@ -239,57 +239,44 @@ fn ensure_all_settles_each_row_once() {
     assert!(matches!(&rows[2].1, Health::Unavailable(w) if w.contains("it needs pkg")));
 }
 
-/// The verdict table's moves: absent -> settling -> settled, nothing else.
+/// The verdict table's moves: absent -> settling -> settled, and settled
+/// unavailable -> present; every other move is refused and records nothing.
 #[test]
 fn a_verdict_moves_only_from_asked_to_settled_once() {
     let mut run = Verdicts::default();
     let ok = Health::Present("/x".to_owned());
     let other = Health::Unavailable("later".to_owned());
-    assert_eq!(
-        run.settle("never-asked", ok.clone()),
-        Err(None),
-        "a row nobody asked for cannot be settled"
-    );
+    let y = || Health::Present("/y".to_owned());
+    run.settle("never-asked", ok.clone());
     assert_eq!(
         run.ask("never-asked"),
         Asked::Fresh,
-        "and the refusal left it absent"
+        "a row nobody asked for cannot be settled"
     );
     assert_eq!(run.ask("a"), Asked::Fresh);
     assert_eq!(run.ask("a"), Asked::Cycle, "asked again while settling");
-    assert_eq!(run.settle("a", ok.clone()), Ok(ok.clone()));
-    assert_eq!(
-        run.settle("a", other),
-        Err(Some(ok.clone())),
-        "a settled verdict is final"
-    );
+    assert_eq!(run.settle("a", ok.clone()), ok);
+    assert_eq!(run.settle("a", other), ok, "a settled verdict is final");
     assert_eq!(run.ask("a"), Asked::Settled(ok.clone()));
     assert_eq!(
         run.found("a", "/y".to_owned()),
-        Err(Some(ok)),
+        ok,
         "a usable verdict is not revised"
     );
-    assert_eq!(run.found("gone", "/y".to_owned()), Err(None));
+    assert_eq!(run.ask("a"), Asked::Settled(ok));
+    assert_eq!(run.found("gone", "/y".to_owned()), y());
+    assert_eq!(run.ask("gone"), Asked::Fresh, "found records no absent row");
     assert_eq!(run.ask("b"), Asked::Fresh);
-    assert_eq!(
-        run.found("b", "/y".to_owned()),
-        Err(None),
-        "a settling row is not found"
-    );
+    run.found("b", "/y".to_owned());
+    assert_eq!(run.ask("b"), Asked::Cycle, "a settling row is not found");
     let missing = Health::Unavailable("no".to_owned());
-    assert_eq!(
-        run.settle("b", missing),
-        Ok(Health::Unavailable("no".to_owned()))
-    );
+    assert_eq!(run.settle("b", missing.clone()), missing);
     assert_eq!(
         run.found("b", "/y".to_owned()),
-        Ok(Health::Present("/y".to_owned())),
+        y(),
         "unavailable -> present, by the probe"
     );
-    assert_eq!(
-        run.ask("b"),
-        Asked::Settled(Health::Present("/y".to_owned()))
-    );
+    assert_eq!(run.ask("b"), Asked::Settled(y()));
 }
 
 const fn row(
