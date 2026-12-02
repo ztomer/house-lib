@@ -19,6 +19,4 @@ fn main() {
     if let Err(reason) = policy::check(&os, &arch) {
         println!("cargo::error=house-lib refuses this target: {reason}");
     }
-    // Named so a reader of the build log sees the accept set was consulted.
-    println!("cargo::rustc-env=HOUSE_LIB_SUPPORTED={}", policy::SUPPORTED);
 }

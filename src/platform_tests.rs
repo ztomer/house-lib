@@ -146,3 +146,38 @@ fn the_host_is_named_by_the_build_scripts_mapping() {
         policy::from_target_cfg(std::env::consts::OS, std::env::consts::ARCH)
     );
 }
+
+/// The build script's whole `rustc-env` output, each name read by the crate.
+/// A variable the build script sets and no `env!`/`option_env!` reads is
+/// inert config that reads like a check (HL.SUPPORTEDVAR): it never reaches
+/// the build log, only the compiler's environment.
+#[test]
+fn every_build_script_env_var_is_read_by_the_crate() {
+    const MARK: &str = "cargo::rustc-env=";
+    let build = include_str!("../build.rs");
+    let set: Vec<&str> = build
+        .match_indices(MARK)
+        .filter_map(|(at, _)| build[at + MARK.len()..].split('=').next())
+        .collect();
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut crate_text = String::new();
+    for entry in std::fs::read_dir(&src).expect("src/ is readable") {
+        let path = entry.expect("a src/ entry").path();
+        if path.extension().is_some_and(|e| e == "rs")
+            && path.file_name().is_some_and(|n| n != "platform_tests.rs")
+        {
+            crate_text += &std::fs::read_to_string(&path).expect("a source file");
+        }
+    }
+    let unread: Vec<&&str> = set
+        .iter()
+        .filter(|name| {
+            !crate_text.contains(&format!("env!(\"{name}\")"))
+                && !crate_text.contains(&format!("option_env!(\"{name}\")"))
+        })
+        .collect();
+    assert!(
+        unread.is_empty(),
+        "build.rs sets {unread:?}, nothing reads it"
+    );
+}
