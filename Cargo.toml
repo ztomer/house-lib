@@ -22,6 +22,11 @@ exit = "warn"
 [lints.rust]
 unsafe_code = "forbid"
 
+[lints.cargo]
+# A dependency nothing uses fails the build, and a misspelt lint name with it (GOH.CARGOBLOCKADOPT).
+unused_dependencies = "deny"
+unknown_lints = "deny"
+
 [dependencies]
 # setsid for the detaching trampoline (spawn.rs): safe in rustix, where std
 # offers it only behind `unsafe` (`pre_exec`) or an unstable API.
