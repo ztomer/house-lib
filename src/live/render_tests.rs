@@ -184,3 +184,108 @@ fn a_dropped_term_leaves_the_cursor_below_the_reflowed_table() {
     let rows = screen.iter().filter(|l| l.starts_with("00  Appl")).count();
     assert_eq!(rows, 1, "the first row once: {screen:?}");
 }
+
+/// The model pane against tmux 3.8, measured: a 40-row pane at 120 columns,
+/// a prompt and six 106-column lines, the cursor on the first of them;
+/// narrowed to 70, each line takes two rows, tmux pushes the six rows it
+/// added off the top, and the cursor, its row gone, is at the top-left with
+/// the tail of the third line on the top row.
+#[test]
+fn the_model_pane_narrows_as_tmux_does() {
+    let lines: Vec<String> = (0..6)
+        .map(|i| format!("line{i} {}", "x".repeat(100)))
+        .collect();
+    let feed = |pre: usize| {
+        let mut vt = VTerm::with_height(120, 40, &[]);
+        for i in 0..pre {
+            vt.feed(&format!("pre{i}\r\n"));
+        }
+        vt.feed("$ prompt\r\n\x1b[?7l");
+        for l in &lines {
+            vt.feed(&format!("{l}\r\n"));
+        }
+        vt.feed("\x1b[6A\x1b[?7h");
+        vt.resize(70);
+        vt
+    };
+    let mut fresh = feed(0);
+    assert_eq!(fresh.visible()[0], "x".repeat(36), "the top row");
+    assert_eq!(fresh.text()[0], "$ prompt", "the rows pushed off are kept");
+    fresh.feed("@");
+    assert!(
+        fresh.visible()[0].starts_with('@'),
+        "the cursor at the top-left"
+    );
+    // Thirty lines above: the cursor's row survives, six rows higher (tmux:
+    // row 31 before, 25 after).
+    let mut deep = feed(30);
+    deep.feed("@");
+    assert_eq!(deep.visible()[25], format!("@{}", &lines[0][1..70]));
+}
+
+/// A table under earlier output in a 40-row pane: narrowed, the pane scrolls
+/// as tmux does, and the table is still on screen once, with no copy of it
+/// left in the scrollback either.
+#[test]
+fn a_table_under_output_leaves_no_debris_in_a_tmux_pane() {
+    let mut screen = VTerm::with_height(120, 40, &[]);
+    for i in 0..25 {
+        screen.feed(&format!("output {i}\r\n"));
+    }
+    let vt = Arc::new(Mutex::new(screen));
+    let width = Arc::new(AtomicUsize::new(120));
+    let size_w = Arc::clone(&width);
+    let term = ReflowTerm::new(
+        Box::new(Screen(Arc::clone(&vt))),
+        Arc::new(move || {
+            (
+                40,
+                u16::try_from(size_w.load(Ordering::SeqCst)).unwrap_or(80),
+            )
+        }),
+    );
+    let bar = ProgressBar::with_draw_target(None, ProgressDrawTarget::term_like(Box::new(term)));
+    bar.set_style(ProgressStyle::with_template("{msg}").expect("template"));
+    bar.set_message(table(120));
+    for cols in [72, 45, 100, 50] {
+        vt.lock().expect("vt").resize(cols);
+        width.store(cols, Ordering::SeqCst);
+        bar.set_message(table(cols));
+        let all = vt.lock().expect("vt").text();
+        let headers = all.iter().filter(|l| l.starts_with("Task")).count();
+        let first = all.iter().filter(|l| l.starts_with("00  Appl")).count();
+        assert_eq!((headers, first), (1, 1), "{cols} cols:\n{}", all.join("\n"));
+        assert_eq!(all[0], "output 0", "{cols} cols: the output above survives");
+    }
+}
+
+/// The same table at the very top of a fresh pane: tmux itself pushes the
+/// rows a narrowing adds off the top, part of the old frame with them, where
+/// no program can reach them; the pane still shows the table once.
+#[test]
+fn a_table_at_the_top_of_a_tmux_pane_shows_once_on_screen() {
+    let vt = Arc::new(Mutex::new(VTerm::with_height(120, 40, &[])));
+    let width = Arc::new(AtomicUsize::new(120));
+    let size_w = Arc::clone(&width);
+    let term = ReflowTerm::new(
+        Box::new(Screen(Arc::clone(&vt))),
+        Arc::new(move || {
+            (
+                40,
+                u16::try_from(size_w.load(Ordering::SeqCst)).unwrap_or(80),
+            )
+        }),
+    );
+    let bar = ProgressBar::with_draw_target(None, ProgressDrawTarget::term_like(Box::new(term)));
+    bar.set_style(ProgressStyle::with_template("{msg}").expect("template"));
+    bar.set_message(table(120));
+    for cols in [45, 41] {
+        vt.lock().expect("vt").resize(cols);
+        width.store(cols, Ordering::SeqCst);
+        bar.set_message(table(cols));
+        let mut want = vec!["Task  Status  Result".to_owned()];
+        want.extend((0..ROWS).map(|i| row(i, cols).trim_end().to_owned()));
+        want.push("Status: 2/6 done".to_owned());
+        assert_eq!(vt.lock().expect("vt").visible(), want, "{cols} cols");
+    }
+}

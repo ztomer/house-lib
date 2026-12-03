@@ -12,10 +12,17 @@
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
-/// A terminal screen that reflows soft-wrapped text on a resize. It keeps
-/// every row (no scrollback cut), which is all the board needs.
+/// A terminal screen that reflows soft-wrapped text on a resize. Unbounded
+/// ([`VTerm::new`]) it keeps every row on screen; given a height
+/// ([`VTerm::with_height`]) it is a pane of that many rows the way tmux 3.8
+/// keeps one: a line fed on the last row scrolls the top row into the
+/// scrollback, and a reflow that adds rows pushes the excess off the TOP
+/// (blank rows below stay), so a cursor on a row pushed off lands at the
+/// top-left (measured in tmux 3.8, HL.LIVEREGION).
 pub struct VTerm {
     cols: usize,
+    /// Rows on screen; `usize::MAX`: unbounded.
+    height: usize,
     rows: Vec<Vec<char>>,
     /// `wrapped[r]`: row `r` continues on row `r + 1` (an auto-wrap).
     wrapped: Vec<bool>,
@@ -42,6 +49,7 @@ impl VTerm {
     pub fn new(cols: usize, wide: &'static [char]) -> Self {
         Self {
             cols,
+            height: usize::MAX,
             rows: vec![Vec::new()],
             wrapped: vec![false],
             row: 0,
@@ -55,10 +63,36 @@ impl VTerm {
         }
     }
 
+    /// A pane `height` rows tall (see the type's docs).
+    #[must_use]
+    pub fn with_height(cols: usize, height: usize, wide: &'static [char]) -> Self {
+        Self {
+            height: height.max(1),
+            ..Self::new(cols, wide)
+        }
+    }
+
+    /// Push rows past the pane's height off its top into the scrollback; a
+    /// cursor on a pushed row goes to the top-left, as tmux puts it.
+    fn scroll_off(&mut self) {
+        while self.rows.len() > self.height {
+            self.history.push(self.rows.remove(0));
+            self.wrapped.remove(0);
+            if self.row == 0 {
+                self.col = 0;
+                self.pending_wrap = false;
+            } else {
+                self.row -= 1;
+            }
+            self.saved.0 = self.saved.0.saturating_sub(1);
+        }
+    }
+
     fn wrap(&mut self) {
         self.wrapped[self.row] = true;
         self.row += 1;
         self.ensure_row(self.row);
+        self.scroll_off();
         self.col = 0;
         self.pending_wrap = false;
     }
@@ -112,7 +146,7 @@ impl VTerm {
                 self.col = self.col.min(self.cols - 1);
             }
             'B' => {
-                self.row += step;
+                self.row = (self.row + step).min(self.height - 1);
                 self.ensure_row(self.row);
                 self.pending_wrap = false;
             }
@@ -150,6 +184,7 @@ impl VTerm {
                 '\n' => {
                     self.row += 1;
                     self.ensure_row(self.row);
+                    self.scroll_off();
                     self.pending_wrap = false;
                 }
                 '\x1b' if chars.peek() == Some(&'7') => {
@@ -183,6 +218,11 @@ impl VTerm {
 
     /// Re-wrap every logical line at `cols`, carrying the cursor with it.
     pub fn resize(&mut self, cols: usize) {
+        if self.height != usize::MAX {
+            // The pane's blank rows below the text are rows too: a reflow
+            // keeps them and pushes the rows it adds off the top.
+            self.ensure_row(self.height - 1);
+        }
         let mut logical: Vec<Vec<char>> = Vec::new();
         let mut cursor = (0, 0);
         let mut current: Vec<char> = Vec::new();
@@ -231,15 +271,24 @@ impl VTerm {
             self.rows.push(Vec::new());
             self.wrapped.push(false);
         }
+        self.scroll_off();
     }
 
-    /// The screen, one string per row, trailing blanks and rows trimmed.
+    /// The pane alone, without the scrollback, trimmed as [`Self::text`].
+    #[must_use]
+    pub fn visible(&self) -> Vec<String> {
+        Self::trimmed(self.rows.iter())
+    }
+
+    /// The scrollback then the screen, one string per row, trailing blanks
+    /// and rows trimmed.
     #[must_use]
     pub fn text(&self) -> Vec<String> {
-        let mut out: Vec<String> = self
-            .history
-            .iter()
-            .chain(&self.rows)
+        Self::trimmed(self.history.iter().chain(&self.rows))
+    }
+
+    fn trimmed<'a>(rows: impl Iterator<Item = &'a Vec<char>>) -> Vec<String> {
+        let mut out: Vec<String> = rows
             .map(|r| {
                 r.iter()
                     .filter(|&&c| c != '\0')
