@@ -10,7 +10,7 @@
 //! [`VTerm::text`] at every width it resizes to.
 
 use std::io::{self, Write};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// A terminal screen that reflows soft-wrapped text on a resize. Unbounded
 /// ([`VTerm::new`]) it keeps every row on screen; given a height
@@ -226,17 +226,15 @@ impl VTerm {
         let mut logical: Vec<Vec<char>> = Vec::new();
         let mut cursor = (0, 0);
         let mut current: Vec<char> = Vec::new();
+        let last = self.rows.len() - 1;
         for (r, row) in self.rows.iter().enumerate() {
             if r == self.row {
                 cursor = (logical.len(), current.len() + self.col);
             }
             current.extend(row);
-            if !self.wrapped[r] {
+            if !self.wrapped[r] || r == last {
                 logical.push(std::mem::take(&mut current));
             }
-        }
-        if !current.is_empty() {
-            logical.push(current);
         }
         self.cols = cols;
         self.rows.clear();
@@ -266,10 +264,6 @@ impl VTerm {
                     self.ensure_row(self.row);
                 }
             }
-        }
-        if self.rows.is_empty() {
-            self.rows.push(Vec::new());
-            self.wrapped.push(false);
         }
         self.scroll_off();
     }
@@ -313,7 +307,7 @@ impl Write for Screen {
         let s = String::from_utf8_lossy(buf).into_owned();
         self.0
             .lock()
-            .map_err(|_| io::Error::other("poisoned"))?
+            .unwrap_or_else(PoisonError::into_inner)
             .feed(&s);
         Ok(buf.len())
     }
@@ -322,3 +316,7 @@ impl Write for Screen {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "vterm_tests.rs"]
+mod tests;
