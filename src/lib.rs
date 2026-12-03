@@ -14,11 +14,14 @@
 //! - [`spawn`] -- the one place a child process is built, and what it may do
 //!   with the terminal.
 //! - [`which`] -- where an executable is, with the search path as a seam.
+//! - [`live`] -- the inline live table redrawn cleanly when the terminal is
+//!   resized: indicatif's draw target, and the model terminal to test it in.
 //!
 //! What this crate is NOT: QA. Gates, checkers and the TUI stay in
 //! `gates_of_heck` (OW.85: goh-tui stays there).
 
 pub mod expand;
+pub mod live;
 pub mod platform;
 pub mod rows;
 pub mod selfheal;

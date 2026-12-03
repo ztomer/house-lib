@@ -15,6 +15,7 @@ Gates, checkers and the TUI are QA and stay in `gates_of_heck` (OW.85: goh-tui s
 | `expand` | the one reader of a leading `~` | sys_updater + app_updates, byte-identical |
 | `spawn` | the one place a child process is built; terminal modes | sys_updater `spawn.rs` (10cbd86) + app_updates `core::spawn` (d5caf15) |
 | `which` | executable lookup with the search path as a seam | sys_updater `deps.rs` |
+| `live` | the inline live table redrawn cleanly on a terminal resize: indicatif's `TermLike` draw target `ReflowTerm`, and the reflowing model terminal `VTerm` for render tests; until indicatif#871 ships | app_updates `board/reflow_term.rs` (AU.TUIRESIZE) |
 
 ## Use
 
