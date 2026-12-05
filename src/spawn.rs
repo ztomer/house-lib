@@ -33,6 +33,17 @@
 //! first; a caller that never installs a trampoline (a unit test) gets
 //! [`Terminal::OwnGroup`]'s isolation for a detached child instead.
 //!
+//! WHERE THE PROGRAM IS (HL.SPAWNBARE, GOH.SPAWNRULES SP1). A bare name
+//! handed to `Command::new` is searched by macOS `posix_spawnp`, which pays a
+//! failed spawn for every PATH entry before the one holding it (eslogger, a
+//! 12-entry PATH: 12 forks for one `true`). So every arrangement resolves the
+//! name first, by stat (which forks nothing), against the PATH and working
+//! directory the child will have, uncached, and spawns the absolute path;
+//! where that cannot be known for sure (no PATH, a relative entry under an
+//! unknown directory, no such program) the name stays bare and the spawn
+//! answers exactly as it always did. [`command`] resolves on the process's
+//! PATH when it builds; [`Spawn`] when it spawns, on the child's own.
+//!
 //! WHICH PORT THIS IS. Two ports of the rule existed: `sys_updater`'s
 //! `spawn.rs` (10cbd86) and `app_updates`' `core::spawn` (d5caf15). This is
 //! `sys_updater`'s, because its three named modes are the SUPERSET: its
@@ -44,9 +55,9 @@
 //! child that has left the terminal's session but still holds the terminal
 //! as fd 0 can read keystrokes meant for the tool, with no SIGTTIN to stop it.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::os::unix::process::CommandExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
@@ -116,6 +127,15 @@ pub fn enter_with(raw: &[OsString], exe: Option<PathBuf>) -> Option<String> {
 /// names. Callers add arguments, stdio, environment and a working directory
 /// exactly as they would to `Command::new(program)`.
 ///
+/// A bare `program` is resolved here, by stat, against the process's `PATH`
+/// (the one the child inherits) and spawned by its absolute path: a bare
+/// name handed to `posix_spawnp` costs one failed spawn per PATH entry
+/// before the one that holds it (HL.SPAWNBARE). A program nothing on `PATH`
+/// holds stays bare, so its spawn fails exactly as it always did. A child
+/// given ANOTHER `PATH` (or a working directory a relative PATH entry
+/// depends on) is built with [`Spawn`], which resolves against them at
+/// spawn time.
+///
 /// # Errors
 ///
 /// With a trampoline installed, a detached `program` that is not an
@@ -124,21 +144,34 @@ pub fn enter_with(raw: &[OsString], exe: Option<PathBuf>) -> Option<String> {
 /// missing program is only an exit code, and callers read "could not start"
 /// differently from "ran and failed".
 pub fn command(program: &str, terminal: Terminal) -> std::io::Result<Command> {
+    arranged(program, terminal, std::env::var_os("PATH").as_deref(), None)
+}
+
+/// [`command`] against a given search path and (absolute) working directory.
+fn arranged(
+    program: &str,
+    terminal: Terminal,
+    search_path: Option<&OsStr>,
+    cwd: Option<&Path>,
+) -> std::io::Result<Command> {
+    let resolved = crate::which::resolve_in(program, search_path, cwd);
     match terminal {
-        Terminal::Handover => Ok(Command::new(program)),
-        Terminal::OwnGroup => Ok(own_group(program)),
+        Terminal::Handover => Ok(named(program, resolved.as_deref())),
+        Terminal::OwnGroup => Ok(own_group(named(program, resolved.as_deref()))),
         Terminal::Detached => {
             let mut command = match DETACHER.get() {
-                None => own_group(program),
+                None => own_group(named(program, resolved.as_deref())),
                 Some(exe) => {
-                    let resolved = crate::which::find_on_path(program).ok_or_else(|| {
-                        std::io::Error::new(
-                            std::io::ErrorKind::NotFound,
-                            format!("{program}: not an executable on PATH"),
-                        )
-                    })?;
+                    let path = resolved
+                        .or_else(|| crate::which::find_in(program, search_path))
+                        .ok_or_else(|| {
+                            std::io::Error::new(
+                                std::io::ErrorKind::NotFound,
+                                format!("{program}: not an executable on PATH"),
+                            )
+                        })?;
                     let mut through = Command::new(exe);
-                    through.arg(DETACH_ARG).arg(resolved).arg(program);
+                    through.arg(DETACH_ARG).arg(path).arg(program);
                     through
                 }
             };
@@ -148,10 +181,228 @@ pub fn command(program: &str, terminal: Terminal) -> std::io::Result<Command> {
     }
 }
 
-fn own_group(program: &str) -> Command {
-    let mut command = Command::new(program);
+/// The child that runs `program`: by its `resolved` path when there is one,
+/// with `program` still its argv[0] -- the name it was asked for, as the
+/// bare search gave it (a usage line, `$0`, a multi-call binary read it).
+fn named(program: &str, resolved: Option<&Path>) -> Command {
+    match resolved {
+        Some(path) => {
+            let mut command = Command::new(path);
+            command.arg0(program);
+            command
+        }
+        None => Command::new(program),
+    }
+}
+
+fn own_group(mut command: Command) -> Command {
     command.process_group(0);
     command
+}
+
+/// What the child's `PATH` will be.
+enum ChildPath {
+    Inherited,
+    Set(OsString),
+    Unset,
+}
+
+type Step = Box<dyn FnOnce(&mut Command) + Send>;
+
+/// [`command`] built lazily: the bare name is resolved when the child is
+/// spawned, against the `PATH` and working directory the CHILD will have
+/// (after [`Spawn::env`], [`Spawn::env_remove`], [`Spawn::env_clear`] and
+/// [`Spawn::current_dir`]), by an uncached stat per spawn, so a test that
+/// prepends a stub directory still wins (GOH.SPAWNRULES SP1, Neon finding 8).
+pub struct Spawn {
+    program: String,
+    terminal: Terminal,
+    path: ChildPath,
+    cwd: Option<PathBuf>,
+    steps: Vec<Step>,
+    built: bool,
+}
+
+impl Spawn {
+    /// A child running `program` with the terminal arrangement `terminal`.
+    #[must_use]
+    pub fn new(program: &str, terminal: Terminal) -> Self {
+        Self {
+            program: program.to_owned(),
+            terminal,
+            path: ChildPath::Inherited,
+            cwd: None,
+            steps: Vec::new(),
+            built: false,
+        }
+    }
+
+    fn step(&mut self, step: impl FnOnce(&mut Command) + Send + 'static) -> &mut Self {
+        self.steps.push(Box::new(step));
+        self
+    }
+
+    /// As [`Command::arg`].
+    pub fn arg(&mut self, arg: impl AsRef<OsStr>) -> &mut Self {
+        let arg = arg.as_ref().to_owned();
+        self.step(move |c| {
+            c.arg(arg);
+        })
+    }
+
+    /// As [`Command::args`].
+    pub fn args<I, S>(&mut self, args: I) -> &mut Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        for arg in args {
+            self.arg(arg);
+        }
+        self
+    }
+
+    /// As [`Command::env`]; a `PATH` set here is the one the name resolves on.
+    pub fn env(&mut self, key: impl AsRef<OsStr>, value: impl AsRef<OsStr>) -> &mut Self {
+        let (key, value) = (key.as_ref().to_owned(), value.as_ref().to_owned());
+        if key == "PATH" {
+            self.path = ChildPath::Set(value.clone());
+        }
+        self.step(move |c| {
+            c.env(key, value);
+        })
+    }
+
+    /// As [`Command::envs`].
+    pub fn envs<I, K, V>(&mut self, vars: I) -> &mut Self
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: AsRef<OsStr>,
+        V: AsRef<OsStr>,
+    {
+        for (key, value) in vars {
+            self.env(key, value);
+        }
+        self
+    }
+
+    /// As [`Command::env_remove`].
+    pub fn env_remove(&mut self, key: impl AsRef<OsStr>) -> &mut Self {
+        let key = key.as_ref().to_owned();
+        if key == "PATH" {
+            self.path = ChildPath::Unset;
+        }
+        self.step(move |c| {
+            c.env_remove(key);
+        })
+    }
+
+    /// As [`Command::env_clear`].
+    pub fn env_clear(&mut self) -> &mut Self {
+        self.path = ChildPath::Unset;
+        self.step(|c| {
+            c.env_clear();
+        })
+    }
+
+    /// As [`Command::current_dir`]; a relative PATH entry resolves under it.
+    pub fn current_dir(&mut self, dir: impl AsRef<Path>) -> &mut Self {
+        let dir = dir.as_ref().to_owned();
+        self.cwd = Some(dir.clone());
+        self.step(move |c| {
+            c.current_dir(dir);
+        })
+    }
+
+    /// As [`Command::stdin`].
+    pub fn stdin(&mut self, cfg: impl Into<Stdio>) -> &mut Self {
+        let cfg = cfg.into();
+        self.step(move |c| {
+            c.stdin(cfg);
+        })
+    }
+
+    /// As [`Command::stdout`].
+    pub fn stdout(&mut self, cfg: impl Into<Stdio>) -> &mut Self {
+        let cfg = cfg.into();
+        self.step(move |c| {
+            c.stdout(cfg);
+        })
+    }
+
+    /// As [`Command::stderr`].
+    pub fn stderr(&mut self, cfg: impl Into<Stdio>) -> &mut Self {
+        let cfg = cfg.into();
+        self.step(move |c| {
+            c.stderr(cfg);
+        })
+    }
+
+    /// The [`Command`] this child is, its program resolved now. A `Spawn`
+    /// builds ONE child: its configuration moves into the `Command`.
+    ///
+    /// # Errors
+    ///
+    /// As [`command`]: a detached program that is not there, refused before
+    /// the trampoline runs; and `InvalidInput` when it already built one.
+    pub fn build(&mut self) -> std::io::Result<Command> {
+        let search_path = match &self.path {
+            ChildPath::Inherited => std::env::var_os("PATH"),
+            ChildPath::Set(path) => Some(path.clone()),
+            ChildPath::Unset => None,
+        };
+        if self.built {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("{}: a Spawn builds one child; build another", self.program),
+            ));
+        }
+        self.built = true;
+        let cwd = match &self.cwd {
+            Some(dir) if dir.is_absolute() => Some(dir.clone()),
+            dir => std::env::current_dir().ok().map(|here| {
+                dir.as_ref()
+                    .map_or_else(|| here.clone(), |dir| here.join(dir))
+            }),
+        };
+        let mut command = arranged(
+            &self.program,
+            self.terminal,
+            search_path.as_deref(),
+            cwd.as_deref(),
+        )?;
+        for step in std::mem::take(&mut self.steps) {
+            step(&mut command);
+        }
+        Ok(command)
+    }
+
+    /// As [`Command::spawn`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Spawn::build`], then as [`Command::spawn`].
+    pub fn spawn(&mut self) -> std::io::Result<std::process::Child> {
+        self.build()?.spawn()
+    }
+
+    /// As [`Command::output`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Spawn::build`], then as [`Command::output`].
+    pub fn output(&mut self) -> std::io::Result<std::process::Output> {
+        self.build()?.output()
+    }
+
+    /// As [`Command::status`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Spawn::build`], then as [`Command::status`].
+    pub fn status(&mut self) -> std::io::Result<std::process::ExitStatus> {
+        self.build()?.status()
+    }
 }
 
 /// The trampoline: `args` is `<program> <argv0> <args...>` (what follows

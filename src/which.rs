@@ -23,6 +23,34 @@ pub fn find_in(cmd: &str, search_path: Option<&OsStr>) -> Option<PathBuf> {
         .find(|p| is_executable(p))
 }
 
+/// Where a spawn's search for the bare name `cmd` would land, found by stat
+/// so it forks nothing: the first executable `<entry>/<cmd>` along
+/// `search_path` (the PATH the CHILD gets), as an absolute path.
+///
+/// `None` leaves the search to the spawn itself, which then gives exactly the
+/// answer (or the error) it always gave: `cmd` holds a `/` (a path, never
+/// searched), there is no PATH, nothing on it is executable, or the walk
+/// reaches a relative entry while `cwd` (the child's working directory,
+/// absolute) is unknown.
+#[must_use]
+pub fn resolve_in(cmd: &str, search_path: Option<&OsStr>, cwd: Option<&Path>) -> Option<PathBuf> {
+    if cmd.is_empty() || cmd.contains('/') {
+        return None;
+    }
+    for entry in std::env::split_paths(search_path?) {
+        let dir = if entry.is_absolute() {
+            entry
+        } else {
+            cwd?.join(entry)
+        };
+        let candidate = dir.join(cmd);
+        if is_executable(&candidate) {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
 /// [`find_in`] over the process `PATH`.
 #[must_use]
 pub fn find_on_path(cmd: &str) -> Option<PathBuf> {

@@ -13,8 +13,8 @@ Gates, checkers and the TUI are QA and stay in `gates_of_heck` (OW.85: goh-tui s
 | `rows` | brew, python3, Camoufox package + browser rows, pins, fetch script | ztools + app_updates `deps.rs` |
 | `platform` | the house platform policy (+ `build.rs`, `platform.sh`) | ztools `install.sh`, sys_updater `platform.rs` + `scripts/build.sh`, app_updates `build.sh` |
 | `expand` | the one reader of a leading `~` | sys_updater + app_updates, byte-identical |
-| `spawn` | the one place a child process is built; terminal modes | sys_updater `spawn.rs` (10cbd86) + app_updates `core::spawn` (d5caf15) |
-| `which` | executable lookup with the search path as a seam | sys_updater `deps.rs` |
+| `spawn` | the one place a child process is built; terminal modes; a bare name spawned by its resolved absolute path (`command` on the process PATH, `Spawn` lazily on the child's own PATH and directory) | sys_updater `spawn.rs` (10cbd86) + app_updates `core::spawn` (d5caf15) |
+| `which` | executable lookup with the search path as a seam; `resolve_in`, the stat walk a spawn uses | sys_updater `deps.rs` |
 | `live` | the inline live table redrawn cleanly on a terminal resize: indicatif's `TermLike` draw target `ReflowTerm`, and the reflowing model terminal `VTerm` for render tests; until indicatif#871 ships | app_updates `board/reflow_term.rs` (AU.TUIRESIZE) |
 
 ## Use
