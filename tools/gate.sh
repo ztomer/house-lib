@@ -4,7 +4,7 @@
 #   --staged : pre-commit scope (fast) -- structural gates over the index
 #   --full   : pre-push scope -- every layer, via gates/local_ci.sh
 set -euo pipefail
-GOH="${GOH_DIR:-${GOH:-$HOME/Projects/gates_of_heck}}"
+GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
 case "${1:-}" in
   --full) exec "$GOH/gates/local_ci.sh" . ;;
   *) exec "$GOH/gates/structural.sh" "$@" ;;
