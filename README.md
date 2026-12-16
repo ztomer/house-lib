@@ -22,7 +22,7 @@ Gates, checkers and the TUI are QA and stay in `gates_of_heck` (OW.85: goh-tui s
 
 ```toml
 [dependencies]
-house-lib = { git = "https://github.com/ztomer/house-lib", tag = "v0.4.0" }
+house-lib = { git = "https://github.com/ztomer/house-lib", tag = "v0.4.1" }
 ```
 
 A tag, never a branch or a path: a path dependency on a sibling checkout makes a clean
@@ -52,7 +52,7 @@ let words = voice::line(Place::Idle, 0, true).map(|line| line.with(13)); // All 
 From Swift, macOS 14 or later, the same tag:
 
 ```swift
-.package(url: "https://github.com/ztomer/house-lib", from: "0.4.0")  // product: HouseVoice
+.package(url: "https://github.com/ztomer/house-lib", from: "0.4.1")  // product: HouseVoice
 
 FlipNumber(done, of: total)         // only the digits that changed turn
 FillBar(done, of: total)            // the added part is green, then ink
@@ -137,7 +137,7 @@ the Camoufox rows is on ztools branch `lib1-house-lib` (commit `0187a6e`); ztool
 `install.sh` platform gate is still its own copy. Merge that branch, then for EACH of
 ztools (only what the branch left), sys_updater, app_updates:
 
-1. Add `house-lib = { git = "https://github.com/ztomer/house-lib", tag = "v0.4.0" }`.
+1. Add `house-lib = { git = "https://github.com/ztomer/house-lib", tag = "v0.4.1" }`.
 2. Delete the copies and import the library's:
    - `selfheal.rs` + `selfheal_tests.rs` -> `house_lib::selfheal` (all three).
    - `expand.rs` (sys_updater `crates/sys_updater_lib/src/expand.rs`, app_updates

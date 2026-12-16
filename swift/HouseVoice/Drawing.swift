@@ -104,40 +104,59 @@ package struct StillDrawing: View {
     package init(_ nodes: [Node]) { self.nodes = nodes }
 
     package var body: some View {
-        Canvas { context, _ in
-            for node in nodes { node.draw(in: context) }
-        }
+        // Paths, not a Canvas: macOS wakes the process every three seconds for as long as a Canvas is shown.
+        Color.clear.overlay(alignment: .topLeading) { StillNodes(nodes: nodes, outer: .identity) }
     }
 }
 
 extension Node {
-    private var shape: Path {
+    fileprivate var shape: Path {
         let top = corners.contains(.top) ? corner : 0, bottom = corners.contains(.bottom) ? corner : 0
         let radii = RectangleCornerRadii(topLeading: top, bottomLeading: bottom, bottomTrailing: bottom, topTrailing: top)
         return Path(roundedRect: CGRect(origin: .zero, size: frame.size), cornerRadii: radii, style: .circular)
     }
 
-    func draw(in outer: GraphicsContext) {
-        var context = outer
+    /// The node's own points to its parent's, its pose taken about its anchor.
+    fileprivate var placed: CGAffineTransform {
         let pivot = CGPoint(x: frame.width * anchor.x, y: frame.height * anchor.y)
-        context.translateBy(x: frame.minX + pivot.x, y: frame.minY + pivot.y - pose.lift)
-        context.rotate(by: .degrees(pose.turn))
-        context.scaleBy(x: pose.scale, y: pose.scale)
-        context.translateBy(x: -pivot.x, y: -pivot.y)
-        context.opacity *= opacity
-        if clips { context.clip(to: shape) }
-        if let ground { context.fill(shape, with: .color(ground.color)) }
-        switch content {
-        case .none: break
-        case let .path(path, fill, stroke, width):
-            if let fill { context.fill(Path(path), with: .color(fill.color)) }
-            if let stroke {
-                context.stroke(Path(path), with: .color(stroke.color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
-            }
-        case let .image(image):
-            context.draw(Image(decorative: image, scale: 1), in: CGRect(origin: .zero, size: frame.size))
+        return CGAffineTransform(translationX: frame.minX + pivot.x, y: frame.minY + pivot.y - pose.lift)
+            .rotated(by: pose.turn * .pi / 180).scaledBy(x: pose.scale, y: pose.scale).translatedBy(x: -pivot.x, y: -pivot.y)
+    }
+}
+
+private struct StillNodes: View {
+    let nodes: [Node], outer: CGAffineTransform
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(nodes.indices, id: \.self) { StillNode(node: nodes[$0], place: nodes[$0].placed.concatenating(outer)) }
         }
-        for child in children { child.draw(in: context) }
+    }
+}
+
+/// The paths themselves are moved, never their views: a view lands on whole pixels, a path where it is drawn.
+private struct StillNode: View {
+    let node: Node, place: CGAffineTransform
+
+    var body: some View {
+        Group { if node.clips { drawn.clipShape(node.shape.applying(place)) } else { drawn } }.opacity(node.opacity)
+    }
+
+    private var drawn: some View {
+        ZStack(alignment: .topLeading) {
+            if let ground = node.ground { node.shape.applying(place).fill(ground.color) }
+            switch node.content {
+            case .none: EmptyView()
+            case let .path(path, fill, stroke, width):
+                if let fill { Path(path).applying(place).fill(fill.color) }
+                if let stroke {
+                    Path(path).strokedPath(StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)).applying(place).fill(stroke.color)
+                }
+            case let .image(image):
+                Image(decorative: image, scale: 1).resizable().frame(width: node.frame.width, height: node.frame.height).transformEffect(place)
+            }
+            if !node.children.isEmpty { AnyView(StillNodes(nodes: node.children, outer: place)) }
+        }
     }
 }
 

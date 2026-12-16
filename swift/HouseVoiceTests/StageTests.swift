@@ -26,6 +26,13 @@ struct StageTests {
         #expect(head.play == nil)
     }
 
+    /// A Canvas on screen wakes the process every three seconds with nothing to draw (215 wakeups in ten minutes
+    /// against 22), so what stands still is paths.
+    @Test func whatStandsStillIsNoCanvas() {
+        #expect(String(reflecting: type(of: StillDrawing([]).body)).contains("Canvas") == false)
+        #expect(String(reflecting: type(of: Canvas { _, _ in })).contains("Canvas"), "the check cannot see a Canvas")
+    }
+
     @Test func nothingPlaysOnFirstAppearance() {
         let views: [AnyView] = [
             AnyView(FlipNumber(19, of: 21)), AnyView(FillBar(19, of: 21)), AnyView(DrawnCheck(done: true)),
