@@ -12,7 +12,7 @@ public struct FlipNumber: View {
     private let around = VoiceSurroundings()
 
     /// - Parameters:
-    ///   - total: draws a still "of N" after the number.
+    ///   - total: draws a still "/N" after the number.
     ///   - size: the type size; the flaps scale with it.
     public init(_ value: Int, of total: Int? = nil, size: Double = 10) {
         (self.value, self.total, self.size) = (value, total, size)
@@ -49,12 +49,15 @@ package struct FlipDrawing: Equatable {
     package func width(_ value: Int) -> Double { width(places: String(value).count) }
 
     private func width(places: Int) -> Double {
-        Double(places) * step + (tail.map { $0.boundingBoxOfPath.maxX + 0.3 * size } ?? 0)
+        Double(places) * step + (tail.map { $0.boundingBoxOfPath.maxX + (Self.tailGap + 0.1) * size } ?? 0)
     }
 
-    /// "of 21", which never moves.
+    /// Between the last flap's own gap and the total, in type sizes.
+    private static let tailGap = 0.05
+
+    /// "/21", which never moves: a sign, where "of" would be a word beside two numbers.
     private var tail: CGPath? {
-        total.map { GlyphPath.text("of \($0)", size: size, weight: .regular) }
+        total.map { GlyphPath.text("/\($0)", size: size, weight: .regular) }
     }
 
     package func still(_ value: Int) -> [Node] {
@@ -79,7 +82,7 @@ package struct FlipDrawing: Equatable {
 
     private func tailNode(after places: Int) -> [Node] {
         guard let tail else { return [] }
-        let frame = CGRect(x: Double(places) * step + 0.2 * size, y: 0, width: tail.boundingBoxOfPath.maxX, height: cell.height)
+        let frame = CGRect(x: Double(places) * step + Self.tailGap * size, y: 0, width: tail.boundingBoxOfPath.maxX, height: cell.height)
         return [.path(baseline(tail), fill: palette.inkSoft, in: frame)]
     }
 

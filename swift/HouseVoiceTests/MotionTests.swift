@@ -104,6 +104,15 @@ struct MotionTests {
         #expect(flaps(-1, 1) == 0)
     }
 
+    /// A count is "19/21": its total takes the room of a sign and two digits, not of a word.
+    @Test func aCountSpendsNoWordOnItsTotal() {
+        func width(_ total: Int?) -> Double {
+            FlipDrawing(total: total, size: 10, palette: .light).width(19)
+        }
+        #expect(width(21) - width(nil) < 20)
+        #expect(width(21) - width(nil) > 12, "the total is drawn")
+    }
+
     @Test func aFillOutsideItsRangeStaysInTheBar() {
         let size = CGSize(width: 100, height: 5)
         func widths(_ value: Double, of total: Double) -> [Double] {

@@ -22,7 +22,7 @@ Gates, checkers and the TUI are QA and stay in `gates_of_heck` (OW.85: goh-tui s
 
 ```toml
 [dependencies]
-house-lib = { git = "https://github.com/ztomer/house-lib", tag = "v0.4.1" }
+house-lib = { git = "https://github.com/ztomer/house-lib", tag = "v0.4.2" }
 ```
 
 A tag, never a branch or a path: a path dependency on a sibling checkout makes a clean
@@ -52,9 +52,9 @@ let words = voice::line(Place::Idle, 0, true).map(|line| line.with(13)); // All 
 From Swift, macOS 14 or later, the same tag:
 
 ```swift
-.package(url: "https://github.com/ztomer/house-lib", from: "0.4.1")  // product: HouseVoice
+.package(url: "https://github.com/ztomer/house-lib", from: "0.4.2")  // product: HouseVoice
 
-FlipNumber(done, of: total)         // only the digits that changed turn
+FlipNumber(done, of: total)         // 19/21: only the digits that changed turn
 FillBar(done, of: total)            // the added part is green, then ink
 DrawnCheck(done: isDone)            // half-filled circle, then a check
 RingingPhone(needed: asks, reminders: reminders)
@@ -72,6 +72,8 @@ row.voiceTrace(on: state)           // a tint that fades: what changed while you
   the colour scheme.
 - Keep one timer out of the views: the app raises `reminders` once, after
   `Voice.Ring.remindAfterMs`, while the request still waits.
+- Spend words carefully: a word that repeats the picture or the number beside it goes. A count
+  is `19/21`, never "19 of 21 done"; VoiceOver still hears the whole of it.
 - Failures, money and permission requests stay plain: they have no voiced line, and
   `Voice.line(for:)` answers nil. A voiced line goes with `line.plain` as its tooltip and
   accessibility text where the plain words say more.
@@ -137,7 +139,7 @@ the Camoufox rows is on ztools branch `lib1-house-lib` (commit `0187a6e`); ztool
 `install.sh` platform gate is still its own copy. Merge that branch, then for EACH of
 ztools (only what the branch left), sys_updater, app_updates:
 
-1. Add `house-lib = { git = "https://github.com/ztomer/house-lib", tag = "v0.4.1" }`.
+1. Add `house-lib = { git = "https://github.com/ztomer/house-lib", tag = "v0.4.2" }`.
 2. Delete the copies and import the library's:
    - `selfheal.rs` + `selfheal_tests.rs` -> `house_lib::selfheal` (all three).
    - `expand.rs` (sys_updater `crates/sys_updater_lib/src/expand.rs`, app_updates
