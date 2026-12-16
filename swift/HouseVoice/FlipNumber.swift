@@ -19,7 +19,7 @@ public struct FlipNumber: View {
     }
 
     /// How wide it stands, for a row that chooses what fits before it draws.
-    public static func width(_ value: Int, of total: Int? = nil, size: Double = 10) -> Double {
+    public nonisolated static func width(_ value: Int, of total: Int? = nil, size: Double = 10) -> Double {
         FlipDrawing(size: size, palette: .light).width(FlipCount(value, of: total))
     }
 

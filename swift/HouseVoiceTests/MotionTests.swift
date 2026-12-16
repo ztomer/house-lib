@@ -121,6 +121,12 @@ struct MotionTests {
         #expect(FlipNumber.width(19, of: 19) == Double(total.map(\.frame.maxX).max() ?? 0) + 1)
     }
 
+    /// A row plans its line in a plain value, off the main actor; the gate's warnings check is red where it cannot.
+    @Test nonisolated func aRowMeasuresACountOffTheMainActor() {
+        let (long, short) = (FlipNumber.width(119, of: 121), FlipNumber.width(19, of: 21))
+        #expect(long > short)
+    }
+
     @Test func aFillOutsideItsRangeStaysInTheBar() {
         let size = CGSize(width: 100, height: 5)
         func widths(_ value: Double, of total: Double) -> [Double] {
