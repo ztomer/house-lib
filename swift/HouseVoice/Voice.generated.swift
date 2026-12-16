@@ -234,7 +234,7 @@ public enum Voice {
         VoiceLine(text: "shipped, all of it", plain: "shipped", places: [.shipped]),
         VoiceLine(text: "out the door", plain: "shipped", places: [.shipped]),
         VoiceLine(text: "Nothing here yet. Plenty of room.", plain: "Nothing here yet.", places: [.empty]),
-        VoiceLine(text: "Made by hand, mostly at night.", plain: "About", places: [.about]),
+        VoiceLine(text: "You found the quiet corner.", plain: "About", places: [.about]),
     ]
 }
 

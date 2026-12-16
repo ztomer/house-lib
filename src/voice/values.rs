@@ -309,7 +309,7 @@ pub const LINES: &[Line] = &[
         places: &[Place::Empty],
     },
     Line {
-        text: "Made by hand, mostly at night.",
+        text: "You found the quiet corner.",
         plain: "About",
         places: &[Place::About],
     },

@@ -187,6 +187,6 @@ plain = "Nothing here yet."
 places = ["empty"]
 
 [[line]]
-text = "Made by hand, mostly at night."
+text = "You found the quiet corner."
 plain = "About"
 places = ["about"]
