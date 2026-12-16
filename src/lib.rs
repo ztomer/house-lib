@@ -16,6 +16,8 @@
 //! - [`which`] -- where an executable is, with the search path as a seam.
 //! - [`live`] -- the inline live table redrawn cleanly when the terminal is
 //!   resized: indicatif's draw target, and the model terminal to test it in.
+//! - [`voice`] -- the design voice: motion lengths and curves, colours, radii and
+//!   the words, from `voice.toml`, which the Swift package `HouseVoice` reads too.
 //!
 //! What this crate is NOT: QA. Gates, checkers and the TUI stay in
 //! `gates_of_heck` (OW.85: goh-tui stays there).
@@ -26,4 +28,5 @@ pub mod platform;
 pub mod rows;
 pub mod selfheal;
 pub mod spawn;
+pub mod voice;
 pub mod which;

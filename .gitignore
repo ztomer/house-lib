@@ -14,3 +14,6 @@ htmlcov/
 # Rust build output (builds normally use the shared CARGO_TARGET_DIR;
 # a repo-local target/ must never be committed)
 /target/
+
+# SwiftPM build output
+/.build/

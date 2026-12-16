@@ -1,0 +1,6 @@
+included: [swift, Package.swift]
+line_length: 150
+trailing_comma:
+  mandatory_comma: true
+identifier_name:
+  excluded: [x, y, x1, y1, x2, y2, id, ms, up, to, a]

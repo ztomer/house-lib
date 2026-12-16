@@ -16,6 +16,7 @@ Gates, checkers and the TUI are QA and stay in `gates_of_heck` (OW.85: goh-tui s
 | `spawn` | the one place a child process is built; terminal modes; a bare name spawned by its resolved absolute path (`command` on the process PATH, `Spawn` lazily on the child's own PATH and directory) | sys_updater `spawn.rs` (10cbd86) + app_updates `core::spawn` (d5caf15) |
 | `which` | executable lookup with the search path as a seam; `resolve_in`, the stat walk a spawn uses | sys_updater `deps.rs` |
 | `live` | the inline live table redrawn cleanly on a terminal resize: indicatif's `TermLike` draw target `ReflowTerm`, and the reflowing model terminal `VTerm` for render tests; until indicatif#871 ships | app_updates `board/reflow_term.rs` (AU.TUIRESIZE) |
+| `voice` | the house's design voice: times, curves, colours and words from `voice.toml`, and the Swift package HouseVoice that draws them | new (EST.DESIGNVOICE) |
 
 ## Use
 
@@ -28,6 +29,54 @@ A tag, never a branch or a path: a path dependency on a sibling checkout makes a
 clone unbuildable (the release kit builds from `git archive HEAD`). The repo is public, so
 cargo fetches it anonymously over HTTPS: no deploy key, no Actions secret, no credential
 helper, in CI or in Homebrew's build environment.
+
+## The voice: one file, two languages
+
+`voice.toml` is the only place a time, a curve, a colour or a line of the house voice is
+written. `cargo run --example voice_gen` writes both faces from it, and a test in each
+language goes red when its face and the file disagree: `src/voice/values.rs` and
+`swift/HouseVoice/Voice.generated.swift`. The faces are committed. So a cargo consumer gets no
+new dependency and no build step, and a Swift app gets plain constants: a resource bundle
+would stop an app that was put together by hand without it.
+
+From Rust (words are for people, never for logs or JSON):
+
+```rust
+use house_lib::voice::{self, Place, colour_dark, flip};
+
+let fall = flip::FALL_MS;
+let green = colour_dark::DONE;
+let words = voice::line(Place::Idle, 0, true).map(|line| line.with(13)); // All quiet. 13 closed today.
+```
+
+From Swift, macOS 14 or later, the same tag:
+
+```swift
+.package(url: "https://github.com/ztomer/house-lib", from: "0.4.0")  // product: HouseVoice
+
+FlipNumber(done, of: total)         // only the digits that changed turn
+FillBar(done, of: total)            // the added part is green, then ink
+DrawnCheck(done: isDone)            // half-filled circle, then a check
+RingingPhone(needed: asks, reminders: reminders)
+Confetti(small: closed, large: shipped)   // laid over the tile; clicks pass through
+VoicedWords(Voice.line(for: .idle, counted: true)?.with(closed) ?? "idle")
+row.voiceTrace(on: state)           // a tint that fades: what changed while you looked away
+```
+
+- A view takes a value and plays when that value changes; never when it first appears, and
+  never again by itself. The next event cuts a motion short. Core Animation draws it, so
+  the app does no work per frame, and 2 s after an event there are no layers left.
+- `.environment(\.voiceMotion, .reduced)` or `.full` is the app's own setting; the default
+  follows the system's. Reduced motion changes opacity only.
+- `.environment(\.voicePalette, ...)` draws on a ground the app chose; the default follows
+  the colour scheme.
+- Keep one timer out of the views: the app raises `reminders` once, after
+  `Voice.Ring.remindAfterMs`, while the request still waits.
+- Failures, money and permission requests stay plain: they have no voiced line, and
+  `Voice.line(for:)` answers nil. A voiced line goes with `line.plain` as its tooltip and
+  accessibility text where the plain words say more.
+- `swift run VoiceProof pictures DIR` draws every view at rest, in motion and reduced, light,
+  dark and grey, with no window; `swift run -c release VoiceProof cost` measures an event.
 
 ## Drift found when the copies were diffed (2026-11-07)
 
@@ -76,7 +125,8 @@ helper, in CI or in Homebrew's build environment.
 
 `tools/gate.sh --full` (the pre-push hook and CI): goh's `rust_gate.sh` (fmt, clippy
 `-D warnings` with pedantic + nursery, both Linux targets, machete, no `#[allow]`/`#[expect]`,
-coverage floor 95), `cargo audit` denying warnings/unmaintained/unsound/yanked (also in
+coverage floor 95), goh's `swift_gate.sh` (swiftlint strict, a cold build without warnings,
+the tests, coverage floor 95), `cargo audit` denying warnings/unmaintained/unsound/yanked (also in
 `.cargo/audit.toml`; calibrated by adding `atty` and watching it go red), goh structural,
 `cargo test`. `unsafe_code` is forbidden.
 

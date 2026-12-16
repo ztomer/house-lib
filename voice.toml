@@ -1,0 +1,192 @@
+# The design voice: the ONE place its values are written.
+#
+# Rust reads them as `house_lib::voice`, Swift as `Voice` in the package HouseVoice. Both are
+# generated from this file, and a test on each side goes red when its side disagrees:
+#
+#     cargo run --example voice_gen      # after any change here; commit the two files it writes
+#
+# Times are milliseconds, lengths are points, parts are fractions of the whole, and colours are
+# sRGB "#RRGGBB" or "#RRGGBBAA". A motion reports ONE event, once, and ends in a still trace.
+
+# For anything that already moves and is none of the six motions below.
+[motion]
+quick_ms = 100   # an answer to a hand
+short_ms = 200   # something small arrives
+medium_ms = 300  # a panel, a card
+long_ms = 450    # the largest change on screen
+still_by_ms = 2000  # nothing the voice plays lasts longer than this after its event
+
+# Cubic Beziers: x1, y1, x2, y2.
+[curve]
+arrive = [0.2, 0.8, 0.2, 1.0]
+fall = [0.5, 0.0, 0.9, 0.4]
+settle = [0.3, 1.25, 0.5, 1.0]  # one small overshoot: the phone's arrival, nothing else
+
+# The tint left behind a changed thing. It plays in reduced motion too.
+[trace]
+tint = 0.3
+fade_ms = 900
+
+# The flip number. Only changed digits flip; clocks, ages and live levels never do.
+# Cell sizes are in type sizes, so 0.7 is 7 pt at 10 pt type.
+[flip]
+fall_ms = 140
+rise_ms = 180
+stagger_ms = 40     # each place to the left starts this much later
+shade = 0.15        # how dark a flap is edge on
+perspective = 6.0
+cell_width = 0.7
+cell_height = 1.2
+cell_gap = 0.1
+cell_tint = 0.09    # the cell's ground: ink at this opacity
+hairline = 0.05
+
+# The bar that fills. The part this event added stays green, then fades to ink.
+[fill]
+grow_ms = 420
+fresh_ms = 900
+height = 5
+
+# The check that draws itself over the half-filled circle of a running state.
+[check]
+leave_ms = 80
+start_ms = 60
+draw_ms = 240
+stroke = 0.16       # of the mark's size
+
+# The phone: it arrives, rings twice, then waits with the handset lifted.
+[ring]
+arrive_ms = 240
+arrive_scale = 0.85
+swing_ms = 500
+swings = 12         # half swings in one ring, dying away
+swing_degrees = 5
+swing_floor = 0.35  # what is left of the swing at the end of a ring
+pause_ms = 400
+rings = 2
+rest_lift = 2
+rest_degrees = 4
+answer_ms = 180
+answer_lift = 9
+answer_degrees = -8
+leave_ms = 150
+reduced_fade_ms = 150
+remind_after_ms = 60000  # the app rings once more after this, then never again
+remind_times = 1
+
+# Confetti in two sizes. Heights are parts of the surface's height, spreads are points.
+[burst]
+small_pieces = 12
+small_ms = 900
+small_mark_ms = 1200     # reduced motion: how long the still party mark is there
+large_pieces = 40
+large_ms = 1400
+large_mark_ms = 1800     # held under motion.still_by_ms
+merge_within_ms = 10000  # small bursts closer than this share one
+large_after_ms = 150     # the pause between a full bar and its party
+origin = 0.625           # where the burst leaves the lower edge, from the left
+spread = 90
+drift = 90
+rise_low = 0.385
+rise_high = 0.735
+piece_low = 1.6
+piece_high = 2.7
+turn = 4.5               # radians, either way
+fade_from = 0.66
+seed = 7                 # every run looks the same
+
+# Words that change: the old line leaves, then the new one arrives.
+[words]
+leave_ms = 120
+arrive_ms = 200
+
+[radius]
+tile = 12
+row = 5
+count = 3
+bar = 2.5
+cell = 1.5
+
+[colour.light]
+ground = "#F6F6F8"
+ink = "#242527"
+ink_soft = "#62656B"
+edge = "#CFD1D5"
+band = "#005AC817"
+track = "#00000029"
+done = "#1B7F36"
+wait = "#0060D0"
+failed = "#C8001A"
+warm = "#B0522F"
+cool = "#3A55CF"
+
+[colour.dark]
+ground = "#262628"
+ink = "#DBDDDE"
+ink_soft = "#A0A4AA"
+edge = "#47474B"
+band = "#5096FF26"
+track = "#FFFFFF2E"
+done = "#3AD35A"
+wait = "#4AA3FF"
+failed = "#FF8A83"
+warm = "#E8977A"
+cool = "#95A3FF"
+
+# Where words may have character, and where they stay plain. A line may name only voiced places;
+# the generator refuses a file that offers one anywhere else.
+[place]
+voiced = ["done", "idle", "shipped", "empty", "about"]
+plain = ["failure", "money", "permission"]
+
+# A line says something true. `plain` is the same fact without the character, for an app whose
+# user switched the character off. `{n}` is a count the app fills in.
+[[line]]
+text = "all baked"
+plain = "done"
+places = ["done"]
+
+[[line]]
+text = "baked"
+plain = "done"
+places = ["done"]
+
+[[line]]
+text = "out of the oven"
+plain = "done"
+places = ["done"]
+
+[[line]]
+text = "All quiet. {n} closed today."
+plain = "idle, {n} closed today"
+places = ["idle"]
+
+[[line]]
+text = "All quiet."
+plain = "idle"
+places = ["idle"]
+
+[[line]]
+text = "Nothing on the stove."
+plain = "idle"
+places = ["idle"]
+
+[[line]]
+text = "shipped, all of it"
+plain = "shipped"
+places = ["shipped"]
+
+[[line]]
+text = "out the door"
+plain = "shipped"
+places = ["shipped"]
+
+[[line]]
+text = "Nothing here yet. Plenty of room."
+plain = "Nothing here yet."
+places = ["empty"]
+
+[[line]]
+text = "Made by hand, mostly at night."
+plain = "About"
+places = ["about"]

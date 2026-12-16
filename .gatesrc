@@ -15,10 +15,13 @@ GOH_MAX_LINES=500
 #   cargo check    for x86_64-apple-darwin is NOT a step: that target is not installed here,
 #                  and the build-time refusal is proven on wasm32 in the README instead.
 export GOH_DIR="${GOH_DIR:-$HOME/.local/share/goh/root}"
-GOH_CI_STEPS='"$GOH_DIR/gates/rust_gate.sh":"$GOH_DIR/gates/structural.sh" --full:cargo test --all-targets'
+#   swift_gate.sh  the HouseVoice package: swiftlint --strict (.swiftlint.yml), a cold build
+#                  without warnings, its tests, the coverage floor below.
+GOH_CI_STEPS='"$GOH_DIR/gates/rust_gate.sh":"$GOH_DIR/gates/swift_gate.sh":"$GOH_DIR/gates/structural.sh" --full:cargo test --all-targets'
 
 # The house floor. Ratchet: up only.
 GOH_COV_FLOOR_RUST=95
+GOH_SWIFT_COV_MIN=95
 
 # Every configuration the library builds for, not only this Mac's: the two
 # Linux targets the accept set names (musl, the ones rustup has installed here).
