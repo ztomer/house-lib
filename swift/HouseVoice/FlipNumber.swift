@@ -12,78 +12,101 @@ public struct FlipNumber: View {
     private let around = VoiceSurroundings()
 
     /// - Parameters:
-    ///   - total: draws a still "/N" after the number.
+    ///   - total: draws "/N" after the number, on flaps of its own, which flip when it changes too.
     ///   - size: the type size; the flaps scale with it.
     public init(_ value: Int, of total: Int? = nil, size: Double = 10) {
         (self.value, self.total, self.size) = (value, total, size)
     }
 
+    /// How wide it stands, for a row that chooses what fits before it draws.
+    public static func width(_ value: Int, of total: Int? = nil, size: Double = 10) -> Double {
+        FlipDrawing(size: size, palette: .light).width(FlipCount(value, of: total))
+    }
+
     public var body: some View {
-        let drawing = FlipDrawing(total: total, size: size, palette: around.palette)
+        let drawing = FlipDrawing(size: size, palette: around.palette), count = FlipCount(value, of: total)
         let reduced = around.reduced
-        Stage(event: value, surface: drawing) { old, new in
+        Stage(event: count, surface: drawing) { old, new in
             return { _, _ in drawing.motion(from: old, to: new, reduced: reduced) }
         } rest: {
-            StillDrawing(drawing.still(value)).frame(width: drawing.width(value), height: drawing.cell.height)
+            StillDrawing(drawing.still(count)).frame(width: drawing.width(count), height: drawing.cell.height)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(total.map { "\(value) of \($0)" } ?? String(value))
     }
 }
 
+/// A number, and what it counts up to.
+package struct FlipCount: Equatable {
+    package let value: Int
+    package let total: Int?
+
+    package init(_ value: Int, of total: Int? = nil) { (self.value, self.total) = (value, total) }
+}
+
 /// The flaps of a count, still and turning.
 package struct FlipDrawing: Equatable {
-    let total: Int?
     let size: Double
     let palette: VoicePalette
 
-    package init(total: Int?, size: Double, palette: VoicePalette) {
-        (self.total, self.size, self.palette) = (total, size, palette)
-    }
+    package init(size: Double, palette: VoicePalette) { (self.size, self.palette) = (size, palette) }
 
     package var cell: CGSize { CGSize(width: Voice.Flip.cellWidth * size, height: Voice.Flip.cellHeight * size) }
     private var step: Double { cell.width + Voice.Flip.cellGap * size }
     private var corner: Double { Voice.Radius.cell * size / 10 }
+    private var plate: VoiceColor { palette.ink.mixed(Voice.Flip.plateTint, over: palette.ground) }
     private var flap: VoiceColor { palette.ink.mixed(Voice.Flip.cellTint, over: palette.ground) }
 
-    package func width(_ value: Int) -> Double { width(places: String(value).count) }
-
-    private func width(places: Int) -> Double {
-        Double(places) * step + (tail.map { $0.boundingBoxOfPath.maxX + (Self.tailGap + 0.1) * size } ?? 0)
+    package func width(_ count: FlipCount) -> Double {
+        (count.total.map { totalStart(count) + room($0) }) ?? room(count.value)
     }
 
-    /// Between the last flap's own gap and the total, in type sizes.
-    private static let tailGap = 0.05
+    private func room(_ number: Int) -> Double { Double(String(number).count) * step }
 
-    /// "/21", which never moves: a sign, where "of" would be a word beside two numbers.
-    private var tail: CGPath? {
-        total.map { GlyphPath.text("/\($0)", size: size, weight: .regular) }
+    /// Between the two numbers, and never moving: a sign, where "of" would be a word beside them.
+    private var slash: CGPath { GlyphPath.text("/", size: size, weight: .regular) }
+    /// Before the first flap of a pair and after its sign, as the last flap's own gap is after it.
+    private var gap: Double { Voice.Flip.cellGap * size }
+
+    private func signStart(_ count: FlipCount) -> Double { gap + room(count.value) }
+    private func totalStart(_ count: FlipCount) -> Double { signStart(count) + slash.boundingBoxOfPath.maxX + gap }
+
+    /// What the plate and the green fill: a point more than the flaps on each side.
+    private func ground(_ count: FlipCount) -> CGRect {
+        CGRect(x: 0, y: 0, width: width(count), height: cell.height).insetBy(dx: -1, dy: -1)
     }
 
-    package func still(_ value: Int) -> [Node] {
-        let digits = Array(String(value))
-        return digits.indices.map { cellNode(digits[$0], at: $0) } + tailNode(after: digits.count)
+    package func still(_ count: FlipCount) -> [Node] { housing(count) + nodes(from: count, to: count) }
+
+    /// Both numbers flip. The green is for what was done: a total that moves alone leaves a grey trace.
+    package func motion(from old: FlipCount, to new: FlipCount, reduced: Bool) -> Motion {
+        let trace = Node.trace(old.value == new.value ? palette.inkSoft : palette.done, corner: Voice.Radius.count, in: ground(new))
+        return Motion(housing(new) + [trace] + nodes(from: reduced ? new : old, to: new))
     }
 
-    package func motion(from old: Int, to new: Int, reduced: Bool) -> Motion {
-        let after = Array(String(new))
-        let before = Array(String(repeating: " ", count: max(0, after.count - String(old).count)) + String(old)).suffix(after.count)
-        let trace = Node.trace(
-            palette.done, corner: Voice.Radius.count,
-            in: CGRect(x: 0, y: 0, width: width(places: after.count), height: cell.height).insetBy(dx: -1, dy: -1))
-        guard !reduced else { return Motion([trace] + still(new)) }
-        let cells = zip(before, after).enumerated().map { index, pair in
-            pair.0 == pair.1
-                ? cellNode(pair.1, at: index)
-                : turning(from: pair.0, to: pair.1, at: index, startMs: Double(after.count - 1 - index) * Voice.Flip.staggerMs)
+    /// One plate behind a number and its total, so that the two read as one thing.
+    private func housing(_ count: FlipCount) -> [Node] {
+        count.total == nil ? [] : [Node(frame: ground(count), ground: plate, corner: Voice.Radius.count)]
+    }
+
+    /// "19/21", the digits that differ from `old`'s turning.
+    private func nodes(from old: FlipCount, to new: FlipCount) -> [Node] {
+        guard let total = new.total else { return flaps(from: String(old.value), to: String(new.value), at: 0) }
+        let sign = CGRect(x: signStart(new), y: 0, width: slash.boundingBoxOfPath.maxX, height: cell.height)
+        return flaps(from: String(old.value), to: String(new.value), at: gap)
+            + [.path(baseline(slash), fill: palette.inkSoft, in: sign)]
+            + flaps(from: old.total.map { String($0) } ?? "", to: String(total), at: totalStart(new))
+    }
+
+    private func flaps(from old: String, to new: String, at x: Double) -> [Node] {
+        let after = Array(new)
+        let before = Array(String(repeating: " ", count: max(0, after.count - old.count)) + old).suffix(after.count)
+        return zip(before, after).enumerated().map { index, pair in
+            let frame = CGRect(origin: CGPoint(x: x + Double(index) * step, y: 0), size: cell)
+            return pair.0 == pair.1
+                ? cellNode(pair.1, in: frame)
+                : turning(from: pair.0, to: pair.1, in: frame, startMs: Double(after.count - 1 - index) * Voice.Flip.staggerMs)
         }
-        return Motion([trace] + cells + tailNode(after: after.count))
-    }
-
-    private func tailNode(after places: Int) -> [Node] {
-        guard let tail else { return [] }
-        let frame = CGRect(x: Double(places) * step + Self.tailGap * size, y: 0, width: tail.boundingBoxOfPath.maxX, height: cell.height)
-        return [.path(baseline(tail), fill: palette.inkSoft, in: frame)]
     }
 
     /// Moves a path drawn on the baseline so that a digit stands in the middle of the cell.
@@ -104,18 +127,16 @@ package struct FlipDrawing: Equatable {
         return Node(frame: CGRect(x: 0, y: (cell.height - height) / 2, width: cell.width, height: height), ground: palette.ground)
     }
 
-    private func frame(at index: Int) -> CGRect { CGRect(origin: CGPoint(x: Double(index) * step, y: 0), size: cell) }
-
-    private func cellNode(_ digit: Character, at index: Int) -> Node {
+    private func cellNode(_ digit: Character, in frame: CGRect) -> Node {
         let whole = CGRect(origin: .zero, size: cell)
-        return Node(frame: frame(at: index), ground: flap, corner: corner, children: [glyph(digit, in: whole), hairline])
+        return Node(frame: frame, ground: flap, corner: corner, children: [glyph(digit, in: whole), hairline])
     }
 
     /// The new digit is already there. The old top half falls over it, then the new lower half rises
     /// over the old one.
-    private func turning(from old: Character, to new: Character, at index: Int, startMs: Double) -> Node {
+    private func turning(from old: Character, to new: Character, in frame: CGRect, startMs: Double) -> Node {
         let fall = Voice.Flip.fallMs, rise = Voice.Flip.riseMs
-        var out = cellNode(new, at: index)
+        var out = cellNode(new, in: frame)
         var oldLower = half(old, .bottom)
         oldLower.opacity = 0
         oldLower.tracks = [Track(change: .opacity([1, 1]), lengthMs: startMs + fall + rise)]

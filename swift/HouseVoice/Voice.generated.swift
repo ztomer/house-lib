@@ -30,7 +30,8 @@ public enum Voice {
         public static let cellWidth: Double = 0.7
         public static let cellHeight: Double = 1.2
         public static let cellGap: Double = 0.1
-        public static let cellTint: Double = 0.09
+        public static let cellTint: Double = 0.14
+        public static let plateTint: Double = 0.06
         public static let hairline: Double = 0.05
     }
 
@@ -150,6 +151,7 @@ public enum Voice {
         ("flip.cell_height", .number(Flip.cellHeight)),
         ("flip.cell_gap", .number(Flip.cellGap)),
         ("flip.cell_tint", .number(Flip.cellTint)),
+        ("flip.plate_tint", .number(Flip.plateTint)),
         ("flip.hairline", .number(Flip.hairline)),
         ("fill.grow_ms", .number(Fill.growMs)),
         ("fill.fresh_ms", .number(Fill.freshMs)),

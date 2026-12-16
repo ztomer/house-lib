@@ -54,7 +54,7 @@ From Swift, macOS 14 or later, the same tag:
 ```swift
 .package(url: "https://github.com/ztomer/house-lib", from: "0.4.2")  // product: HouseVoice
 
-FlipNumber(done, of: total)         // 19/21: only the digits that changed turn
+FlipNumber(done, of: total)         // 19/21 on one plate: the digits that changed turn, in either number
 FillBar(done, of: total)            // the added part is green, then ink
 DrawnCheck(done: isDone)            // half-filled circle, then a check
 RingingPhone(needed: asks, reminders: reminders)
@@ -73,7 +73,7 @@ row.voiceTrace(on: state)           // a tint that fades: what changed while you
 - Keep one timer out of the views: the app raises `reminders` once, after
   `Voice.Ring.remindAfterMs`, while the request still waits.
 - Spend words carefully: a word that repeats the picture or the number beside it goes. A count
-  is `19/21`, never "19 of 21 done"; VoiceOver still hears the whole of it.
+  is `19/21`, its two numbers alike, never "19 of 21 done"; VoiceOver still hears the whole of it.
 - Failures, money and permission requests stay plain: they have no voiced line, and
   `Voice.line(for:)` answers nil. A voiced line goes with `line.plain` as its tooltip and
   accessibility text where the plain words say more.

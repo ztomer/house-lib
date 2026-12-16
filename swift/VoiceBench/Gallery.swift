@@ -39,21 +39,22 @@ package struct VoiceScene {
     }
 
     private static func marks(_ palette: VoicePalette) -> [VoiceScene] {
-        let flip = FlipDrawing(total: 21, size: 10, palette: palette)
+        let flip = FlipDrawing(size: 10, palette: palette)
         let check = CheckDrawing(size: 10, palette: palette)
         let fill = FillDrawing(total: 21, palette: palette), bar = CGSize(width: 74, height: 5)
         let phone = PhoneDrawing(palette: palette), side = PhoneDrawing.side
         let waiting = PhoneCall(needed: true), quiet = PhoneCall(needed: false), reminded = PhoneCall(needed: true, reminders: 1)
         func call(_ old: PhoneCall, _ new: PhoneCall, _ reduced: Bool) -> Motion? { phone.motion(from: old, to: new, reduced: reduced) }
+        func turn(_ name: String, _ old: FlipCount, _ new: FlipCount) -> VoiceScene {
+            VoiceScene(
+                name, 48, 16, before: inset(flip.still(old), 2), after: inset(flip.still(new), 2),
+                full: inset(flip.motion(from: old, to: new, reduced: false), 2),
+                reduced: inset(flip.motion(from: old, to: new, reduced: true), 2), moments: [70, 130, 200, 500])
+        }
         return [
-            VoiceScene(
-                "flip one digit", 48, 16, before: inset(flip.still(20), 2), after: inset(flip.still(21), 2),
-                full: inset(flip.motion(from: 20, to: 21, reduced: false), 2),
-                reduced: inset(flip.motion(from: 20, to: 21, reduced: true), 2), moments: [70, 130, 200, 500]),
-            VoiceScene(
-                "flip two digits", 48, 16, before: inset(flip.still(19), 2), after: inset(flip.still(20), 2),
-                full: inset(flip.motion(from: 19, to: 20, reduced: false), 2),
-                reduced: inset(flip.motion(from: 19, to: 20, reduced: true), 2), moments: [70, 130, 200, 500]),
+            turn("flip one digit", FlipCount(20, of: 21), FlipCount(21, of: 21)),
+            turn("flip two digits", FlipCount(19, of: 21), FlipCount(20, of: 21)),
+            turn("flip the total", FlipCount(19, of: 21), FlipCount(19, of: 22)),
             VoiceScene(
                 "fill", bar.width, bar.height, before: StillDrawing(fill.still(16, size: bar)), after: StillDrawing(fill.still(19, size: bar)),
                 full: fill.motion(from: 16, to: 19, size: bar, reduced: false),

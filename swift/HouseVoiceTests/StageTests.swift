@@ -55,6 +55,7 @@ struct StageTests {
             #expect(host.motions.isEmpty, "\(name) plays without an event")
         }
         check("flip", Switch(a: FlipNumber(19)), Switch(a: FlipNumber(20)))
+        check("flip the total", Switch(a: FlipNumber(19, of: 21)), Switch(a: FlipNumber(19, of: 22)))
         check("fill", Switch(a: FillBar(1, of: 3)), Switch(a: FillBar(2, of: 3)))
         check("check", Switch(a: DrawnCheck(done: false)), Switch(a: DrawnCheck(done: true)))
         check("phone", Switch(a: RingingPhone(needed: false)), Switch(a: RingingPhone(needed: true)))

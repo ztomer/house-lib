@@ -32,7 +32,8 @@ pub mod flip {
     pub const CELL_WIDTH: f64 = 0.7;
     pub const CELL_HEIGHT: f64 = 1.2;
     pub const CELL_GAP: f64 = 0.1;
-    pub const CELL_TINT: f64 = 0.09;
+    pub const CELL_TINT: f64 = 0.14;
+    pub const PLATE_TINT: f64 = 0.06;
     pub const HAIRLINE: f64 = 0.05;
 }
 
@@ -156,6 +157,7 @@ pub const EVERY: &[(&str, Value)] = &[
     ("flip.cell_height", Value::Number(flip::CELL_HEIGHT)),
     ("flip.cell_gap", Value::Number(flip::CELL_GAP)),
     ("flip.cell_tint", Value::Number(flip::CELL_TINT)),
+    ("flip.plate_tint", Value::Number(flip::PLATE_TINT)),
     ("flip.hairline", Value::Number(flip::HAIRLINE)),
     ("fill.grow_ms", Value::Number(fill::GROW_MS)),
     ("fill.fresh_ms", Value::Number(fill::FRESH_MS)),

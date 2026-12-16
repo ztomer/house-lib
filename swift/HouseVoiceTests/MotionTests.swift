@@ -94,23 +94,31 @@ struct MotionTests {
     }
 
     @Test func onlyTheDigitsThatChangedFlip() {
-        func flaps(_ old: Int, _ new: Int) -> Int {
-            FlipDrawing(total: nil, size: 10, palette: .light).motion(from: old, to: new, reduced: false).nodes.count { $0.children.count > 2 }
+        func nodes(_ old: FlipCount, _ new: FlipCount) -> [Node] {
+            FlipDrawing(size: 10, palette: .light).motion(from: old, to: new, reduced: false).nodes
         }
+        func flaps(_ old: Int, _ new: Int) -> Int { nodes(FlipCount(old), FlipCount(new)).count { $0.children.count > 2 } }
         #expect(flaps(20, 21) == 1)
         #expect(flaps(19, 20) == 2)
         #expect(flaps(99, 100) == 3)
         #expect(flaps(100, 99) == 2)
         #expect(flaps(-1, 1) == 0)
+        let more = nodes(FlipCount(19, of: 21), FlipCount(19, of: 22))
+        #expect(more.map { $0.children.count > 2 } == [false, false, false, false, false, false, true], "a total that grew flips")
+        #expect(nodes(FlipCount(19, of: 21), FlipCount(20, of: 22)).count == 7, "the plate, the trace, the sign and four flaps")
     }
 
-    /// A count is "19/21": its total takes the room of a sign and two digits, not of a word.
-    @Test func aCountSpendsNoWordOnItsTotal() {
-        func width(_ total: Int?) -> Double {
-            FlipDrawing(total: total, size: 10, palette: .light).width(19)
-        }
-        #expect(width(21) - width(nil) < 20)
-        #expect(width(21) - width(nil) > 12, "the total is drawn")
+    /// A count is "19/21", with no word between, and its two numbers look alike.
+    @Test func aCountsTwoNumbersLookAlikeWithOnlyASignBetween() {
+        let nodes = FlipDrawing(size: 10, palette: .light).still(FlipCount(19, of: 19))
+        #expect(nodes.count == 6)
+        let (plate, count, sign, total) = (nodes[0], nodes[1...2], nodes[3], nodes[4...5])
+        #expect(nodes.dropFirst().allSatisfy { plate.frame.contains($0.frame) }, "one plate behind the pair")
+        #expect(sign.frame.width < 7)
+        #expect(sign.frame.minX >= count.map(\.frame.maxX).max() ?? .infinity)
+        #expect(sign.frame.maxX <= total.map(\.frame.minX).min() ?? 0)
+        #expect(zip(count, total).allSatisfy { $0.frame.size == $1.frame.size && $0.ground == $1.ground })
+        #expect(FlipNumber.width(19, of: 19) == Double(total.map(\.frame.maxX).max() ?? 0) + 1)
     }
 
     @Test func aFillOutsideItsRangeStaysInTheBar() {

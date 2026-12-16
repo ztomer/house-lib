@@ -38,7 +38,8 @@ perspective = 6.0
 cell_width = 0.7
 cell_height = 1.2
 cell_gap = 0.1
-cell_tint = 0.09    # the cell's ground: ink at this opacity
+cell_tint = 0.14    # the cell's ground: ink at this opacity
+plate_tint = 0.06   # the one plate behind a number and its total, which makes them one thing
 hairline = 0.05
 
 # The bar that fills. The part this event added stays green, then fades to ink.
