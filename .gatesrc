@@ -63,3 +63,6 @@ GOH_DEAD_PORT_MIN_FILES=9               # read 10 (2026-11-16, GOH.FLOORREQ)
 GOH_LOCALE_PREFIX_MIN_FILES=6           # read 7
 GOH_WORKFLOW_PINS_MIN_REFS=0      # no workflow (GOH.PUBLICCIUNREADABLE)
 GOH_LIVE_REGION_MIN_FILES=17            # GOH.LIVEREDRAWGATE canary 2026-12-03 (EST.LIVEREGIONFLOORS)
+
+# The pre-push check draws every motion of the voice offscreen and judges each sheet a page, never a blank.
+GOH_CAPTURE='swift run VoiceProof pictures "$GOH_CAPTURE_OUT"'
