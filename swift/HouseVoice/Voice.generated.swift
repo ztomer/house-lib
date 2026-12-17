@@ -33,6 +33,10 @@ public enum Voice {
         public static let cellTint: Double = 0.14
         public static let plateTint: Double = 0.06
         public static let hairline: Double = 0.05
+        public static let signTint: Double = 0.55
+        public static let signLean: Double = 0.2
+        public static let signStroke: Double = 0.08
+        public static let signRoom: Double = 0.15
     }
 
     public enum Fill {
@@ -153,6 +157,10 @@ public enum Voice {
         ("flip.cell_tint", .number(Flip.cellTint)),
         ("flip.plate_tint", .number(Flip.plateTint)),
         ("flip.hairline", .number(Flip.hairline)),
+        ("flip.sign_tint", .number(Flip.signTint)),
+        ("flip.sign_lean", .number(Flip.signLean)),
+        ("flip.sign_stroke", .number(Flip.signStroke)),
+        ("flip.sign_room", .number(Flip.signRoom)),
         ("fill.grow_ms", .number(Fill.growMs)),
         ("fill.fresh_ms", .number(Fill.freshMs)),
         ("fill.height", .number(Fill.height)),

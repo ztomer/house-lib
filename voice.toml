@@ -41,6 +41,11 @@ cell_gap = 0.1
 cell_tint = 0.14    # the cell's ground: ink at this opacity
 plate_tint = 0.06   # the one plate behind a number and its total, which makes them one thing
 hairline = 0.05
+# The sign between a number and its total: printed on the plate, as tall as the digits, never turning.
+sign_tint = 0.55     # ink at this opacity, so it stays behind the digits
+sign_lean = 0.2      # how far its top stands to the right of its foot
+sign_stroke = 0.08
+sign_room = 0.15     # on each side of it, beyond a cell's own gap
 
 # The bar that fills. The part this event added stays green, then fades to ink.
 [fill]

@@ -121,6 +121,39 @@ struct MotionTests {
         #expect(FlipNumber.width(19, of: 19) == Double(total.map(\.frame.maxX).max() ?? 0) + 1)
     }
 
+    /// The sign is the plate's, not a third digit: as tall as the digits, softer than they are even where an
+    /// app's soft ink is its ink, and clear of the flaps on both sides.
+    @Test func theSignBetweenTwoNumbersIsQuieterThanTheDigits() throws {
+        func light(_ color: VoiceColor) -> Double {
+            zip(color.channels, [0.2126, 0.7152, 0.0722]).reduce(0) { $0 + pow(($1.0 + 0.055) / 1.055, 2.4) * $1.1 }
+        }
+        func drawing(_ node: Node?) -> (path: CGPath, fill: VoiceColor)? {
+            guard case let .path(path, fill?, _, _) = node?.content else { return nil }
+            return (path, fill)
+        }
+        func contrast(_ one: VoiceColor, _ other: VoiceColor) -> Double {
+            let (high, low) = (max(light(one), light(other)), min(light(one), light(other)))
+            return (high + 0.05) / (low + 0.05)
+        }
+        for (look, stock) in palettes {
+            var palette = stock
+            palette.inkSoft = palette.ink
+            for size in [10.0, 24] {
+                let nodes = FlipDrawing(size: size, palette: palette).still(FlipCount(80, of: 80))
+                let (plate, before, sign, after) = (nodes[0], nodes[2], nodes[3], nodes[4])
+                let drawn = try #require(drawing(sign)), digit = try #require(drawing(before.children.first))
+                let (slash, zero) = (drawn.path.boundingBoxOfPath, digit.path.boundingBoxOfPath)
+                #expect(abs(slash.midY - zero.midY) < 0.02 * size && abs(slash.height - zero.height) < 0.04 * size,
+                        "\(look) \(size): the sign stands \(slash.minY) to \(slash.maxY), a digit \(zero.minY) to \(zero.maxY)")
+                let rooms = (sign.frame.minX + slash.minX - before.frame.maxX, after.frame.minX - sign.frame.minX - slash.maxX)
+                #expect(abs(rooms.0 - rooms.1) < 0.01 && rooms.0 > 0.2 * size, "\(look) \(size): \(rooms) beside the sign")
+                let ground = try #require(plate.ground)
+                let (soft, strong) = (contrast(drawn.fill, ground), contrast(palette.ink, ground))
+                #expect(soft >= 3 && soft < strong / 2, "\(look): the sign's contrast is \(soft), a digit's \(strong)")
+            }
+        }
+    }
+
     /// A row plans its line in a plain value, off the main actor; the gate's warnings check is red where it cannot.
     @Test nonisolated func aRowMeasuresACountOffTheMainActor() {
         let (long, short) = (FlipNumber.width(119, of: 121), FlipNumber.width(19, of: 21))

@@ -63,13 +63,27 @@ package struct FlipDrawing: Equatable {
 
     private func room(_ number: Int) -> Double { Double(String(number).count) * step }
 
-    /// Between the two numbers, and never moving: a sign, where "of" would be a word beside them.
-    private var slash: CGPath { GlyphPath.text("/", size: size, weight: .regular) }
+    /// Between the two numbers, and never moving: a sign, where "of" would be a word beside them. It is drawn
+    /// rather than typed: a typed slash hangs below the digits.
+    private var slash: CGPath {
+        let (foot, top) = (Voice.Flip.signRoom * size, -GlyphPath.digitHeight(size: size))
+        let (lean, stroke) = (Voice.Flip.signLean * size, Voice.Flip.signStroke * size)
+        let out = CGMutablePath()
+        out.addLines(between: [
+            CGPoint(x: foot, y: 0), CGPoint(x: foot + lean, y: top), CGPoint(x: foot + lean + stroke, y: top),
+            CGPoint(x: foot + stroke, y: 0),
+        ])
+        out.closeSubpath()
+        return out
+    }
+    /// Its own softness, not the palette's soft ink, which an app may set to its ink.
+    private var signInk: VoiceColor { palette.ink.mixed(Voice.Flip.signTint, over: palette.ground) }
+    private var signWidth: Double { (2 * Voice.Flip.signRoom + Voice.Flip.signLean + Voice.Flip.signStroke) * size }
     /// Before the first flap of a pair and after its sign, as the last flap's own gap is after it.
     private var gap: Double { Voice.Flip.cellGap * size }
 
     private func signStart(_ count: FlipCount) -> Double { gap + room(count.value) }
-    private func totalStart(_ count: FlipCount) -> Double { signStart(count) + slash.boundingBoxOfPath.maxX + gap }
+    private func totalStart(_ count: FlipCount) -> Double { signStart(count) + signWidth + gap }
 
     /// What the plate and the green fill: a point more than the flaps on each side.
     private func ground(_ count: FlipCount) -> CGRect {
@@ -92,9 +106,9 @@ package struct FlipDrawing: Equatable {
     /// "19/21", the digits that differ from `old`'s turning.
     private func nodes(from old: FlipCount, to new: FlipCount) -> [Node] {
         guard let total = new.total else { return flaps(from: String(old.value), to: String(new.value), at: 0) }
-        let sign = CGRect(x: signStart(new), y: 0, width: slash.boundingBoxOfPath.maxX, height: cell.height)
+        let sign = CGRect(x: signStart(new), y: 0, width: signWidth, height: cell.height)
         return flaps(from: String(old.value), to: String(new.value), at: gap)
-            + [.path(baseline(slash), fill: palette.inkSoft, in: sign)]
+            + [.path(baseline(slash), fill: signInk, in: sign)]
             + flaps(from: old.total.map { String($0) } ?? "", to: String(total), at: totalStart(new))
     }
 

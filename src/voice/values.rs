@@ -35,6 +35,10 @@ pub mod flip {
     pub const CELL_TINT: f64 = 0.14;
     pub const PLATE_TINT: f64 = 0.06;
     pub const HAIRLINE: f64 = 0.05;
+    pub const SIGN_TINT: f64 = 0.55;
+    pub const SIGN_LEAN: f64 = 0.2;
+    pub const SIGN_STROKE: f64 = 0.08;
+    pub const SIGN_ROOM: f64 = 0.15;
 }
 
 pub mod fill {
@@ -159,6 +163,10 @@ pub const EVERY: &[(&str, Value)] = &[
     ("flip.cell_tint", Value::Number(flip::CELL_TINT)),
     ("flip.plate_tint", Value::Number(flip::PLATE_TINT)),
     ("flip.hairline", Value::Number(flip::HAIRLINE)),
+    ("flip.sign_tint", Value::Number(flip::SIGN_TINT)),
+    ("flip.sign_lean", Value::Number(flip::SIGN_LEAN)),
+    ("flip.sign_stroke", Value::Number(flip::SIGN_STROKE)),
+    ("flip.sign_room", Value::Number(flip::SIGN_ROOM)),
     ("fill.grow_ms", Value::Number(fill::GROW_MS)),
     ("fill.fresh_ms", Value::Number(fill::FRESH_MS)),
     ("fill.height", Value::Number(fill::HEIGHT)),
